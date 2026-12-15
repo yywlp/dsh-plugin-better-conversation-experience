@@ -1,0 +1,43 @@
+{
+  "name": "dsh-plugin-turn-chime",
+  "version": "1.0.0",
+  "description": "Plays a short chime on Windows when a main DeepSeek Harness conversation turn finishes normally.",
+  "type": "module",
+  "license": "MIT",
+  "author": "yywlp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yywlp/dsh-plugin-turn-chime.git"
+  },
+  "homepage": "https://github.com/yywlp/dsh-plugin-turn-chime#readme",
+  "bugs": {
+    "url": "https://github.com/yywlp/dsh-plugin-turn-chime/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "notification",
+    "sound",
+    "chime",
+    "turn-end"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "chime.wav",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

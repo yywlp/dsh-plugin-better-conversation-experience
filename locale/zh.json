@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "任务完成提示音",
+    "description": "主对话的回合正常结束时播放一声短提示音。仅支持 Windows：播放时启动一个隐藏的 Windows PowerShell 播放随包附带的 chime.wav，文件缺失时回退到系统自带的 Windows Notify.wav。被取消、出错、被阻断或中断的回合不会响，子代理、分叉和委派的会话也不会响。想关掉时在插件管理里停用本插件即可。"
+  }
+}

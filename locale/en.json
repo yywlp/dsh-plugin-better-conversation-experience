@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn chime",
+    "description": "Plays a short chime when a main conversation turn finishes normally. Windows only: playback starts a hidden Windows PowerShell that plays the bundled chime.wav, falling back to the stock Windows Notify.wav. Turns that end cancelled, errored, blocked or interrupted stay silent, and so do subagent, forked and delegated sessions. Disable this plugin in Plugin Manager to silence it."
+  }
+}

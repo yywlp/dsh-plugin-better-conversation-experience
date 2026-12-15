@@ -1,0 +1,4 @@
+# dsh-plugin-turn-chime bundle layer: mounts the host-only turn-chime plugin.
+- insert:
+    - id: turn-chime-sound
+      name: dsh-plugin-turn-chime
