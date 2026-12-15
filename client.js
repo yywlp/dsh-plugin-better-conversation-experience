@@ -66,6 +66,26 @@ window.__ModuleLoader__.load({
       return document.querySelector(`[data-row-key="${escaped}"]`);
     }
 
+    /** Main conversations whose latest finished turn is still unread, newest first. */
+    function finishedItems(statuses, sessions) {
+      const rows = sessions && sessions.byId ? sessions.byId : {};
+      const out = [];
+      if (!statuses) return out;
+      for (const [id, status] of statuses) {
+        if (!status || !status.completionUnread) continue;
+        const row = rows[id];
+        if (!row) continue;
+        out.push({
+          id,
+          title: row.displayTitle || row.title || id,
+          failed: status.completionFailed === true,
+          updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : 0,
+        });
+      }
+      out.sort((left, right) => right.updatedAt - left.updatedAt);
+      return out;
+    }
+
     /** Scroll the sidebar to a session row, retrying while the list re-renders. */
     function revealRow(sessionId) {
       const tryScroll = () => {
@@ -151,23 +171,7 @@ window.__ModuleLoader__.load({
       const statuses = useSnapshot(api.status);
       const sessions = useSnapshot(api.sessions);
 
-      const items = useMemo(() => {
-        const rows = sessions && sessions.byId ? sessions.byId : {};
-        const out = [];
-        for (const [id, status] of statuses) {
-          if (!status || !status.completionUnread) continue;
-          const row = rows[id];
-          if (!row) continue;
-          out.push({
-            id,
-            title: row.displayTitle || row.title || id,
-            failed: status.completionFailed === true,
-            updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : 0,
-          });
-        }
-        out.sort((left, right) => right.updatedAt - left.updatedAt);
-        return out;
-      }, [statuses, sessions]);
+      const items = useMemo(() => finishedItems(statuses, sessions), [statuses, sessions]);
 
       const box = useAnchorBox(items.length > 0);
       if (items.length === 0 || box === null) return null;
@@ -240,6 +244,54 @@ window.__ModuleLoader__.load({
       }, children);
     }
 
+    /** Round count badge for the conversation header's right-hand utilities. */
+    function FinishedBadge() {
+      const statuses = useSnapshot(api.status);
+      const sessions = useSnapshot(api.sessions);
+      const items = useMemo(() => finishedItems(statuses, sessions), [statuses, sessions]);
+      if (items.length === 0) return null;
+
+      const failed = items.filter(item => item.failed).length;
+      const label = failed > 0
+        ? `${items.length} 个对话已结束（${failed} 个失败）`
+        : `${items.length} 个对话已完成`;
+      const accent = failed === items.length
+        ? 'var(--dsw-alias-state-error-primary, #d9534f)'
+        : 'var(--dsw-alias-state-success-primary, #3fae6a)';
+      const text = items.length > 99 ? '99+' : String(items.length);
+
+      return h('button', {
+        type: 'button',
+        'data-turn-chime-badge': '',
+        title: `${label} — 点击打开最新的一个`,
+        'aria-label': label,
+        onClick: () => {
+          const first = items[0];
+          if (!first) return;
+          api.openSession(first.id);
+          revealRow(first.id);
+        },
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minWidth: 22,
+          height: 22,
+          padding: '0 6px',
+          boxSizing: 'border-box',
+          border: 'none',
+          borderRadius: 999,
+          cursor: 'pointer',
+          background: accent,
+          color: '#fff',
+          fontSize: 12,
+          fontWeight: 600,
+          lineHeight: '18px',
+          fontVariantNumeric: 'tabular-nums',
+        },
+      }, text);
+    }
+
     return {
       inject: ['slots', 'uiSession', 'uiSession.sessionStatus', 'sessions', 'uiWorkspace'],
       apply(ctx) {
@@ -263,6 +315,11 @@ window.__ModuleLoader__.load({
           id: 'turn-chime-finished',
           order: 30,
         }, FinishedTray));
+        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+          name: 'conversation.session.header.utilities',
+          id: 'turn-chime-badge',
+          order: 100,
+        }, FinishedBadge));
       },
     };
   },

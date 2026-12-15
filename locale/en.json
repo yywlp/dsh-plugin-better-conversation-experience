@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Turn chime",
-    "description": "Plays a short chime when a main conversation turn finishes normally. Windows only: playback starts a hidden Windows PowerShell that plays the bundled chime.wav, falling back to the stock Windows Notify.wav. Turns that end cancelled, errored, blocked or interrupted stay silent, and so do subagent, forked and delegated sessions. Disable this plugin in Plugin Manager to silence it."
+    "description": "Plays a short chime when a main conversation turn ends (completed or failed), pins the just-finished, still-unread conversations to the top of the sidebar's workspace list, and shows a round unread-count badge in the conversation header's right-hand utilities. Clicking the badge or a sidebar entry opens that conversation and scrolls the sidebar to its row. Cancelled, blocked, or interrupted turns stay silent, and subagent, forked, and delegated sessions are left out. Sound playback uses Windows PowerShell, so it is Windows-only; to silence it, disable this plugin in Plugin Manager."
   }
 }
