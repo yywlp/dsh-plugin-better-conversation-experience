@@ -8,7 +8,7 @@
  * its row; a completion the user is already looking at never shows up here.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-plugin-turn-chime',
+  id: '@local/turn-chime',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -244,54 +244,6 @@ window.__ModuleLoader__.load({
       }, children);
     }
 
-    /** Round count badge for the conversation header's right-hand utilities. */
-    function FinishedBadge() {
-      const statuses = useSnapshot(api.status);
-      const sessions = useSnapshot(api.sessions);
-      const items = useMemo(() => finishedItems(statuses, sessions), [statuses, sessions]);
-      if (items.length === 0) return null;
-
-      const failed = items.filter(item => item.failed).length;
-      const label = failed > 0
-        ? `${items.length} 个对话已结束（${failed} 个失败）`
-        : `${items.length} 个对话已完成`;
-      const accent = failed === items.length
-        ? 'var(--dsw-alias-state-error-primary, #d9534f)'
-        : 'var(--dsw-alias-state-success-primary, #3fae6a)';
-      const text = items.length > 99 ? '99+' : String(items.length);
-
-      return h('button', {
-        type: 'button',
-        'data-turn-chime-badge': '',
-        title: `${label} — 点击打开最新的一个`,
-        'aria-label': label,
-        onClick: () => {
-          const first = items[0];
-          if (!first) return;
-          api.openSession(first.id);
-          revealRow(first.id);
-        },
-        style: {
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minWidth: 22,
-          height: 22,
-          padding: '0 6px',
-          boxSizing: 'border-box',
-          border: 'none',
-          borderRadius: 999,
-          cursor: 'pointer',
-          background: accent,
-          color: '#fff',
-          fontSize: 12,
-          fontWeight: 600,
-          lineHeight: '18px',
-          fontVariantNumeric: 'tabular-nums',
-        },
-      }, text);
-    }
-
     return {
       inject: ['slots', 'uiSession', 'uiSession.sessionStatus', 'sessions', 'uiWorkspace'],
       apply(ctx) {
@@ -315,11 +267,6 @@ window.__ModuleLoader__.load({
           id: 'turn-chime-finished',
           order: 30,
         }, FinishedTray));
-        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-          name: 'conversation.session.header.utilities',
-          id: 'turn-chime-badge',
-          order: 100,
-        }, FinishedBadge));
       },
     };
   },

@@ -1,9 +1,13 @@
 /**
- * turn-chime — play a short chime when a main DeepSeek Harness conversation
- * turn ends: `turn/end` with reason `completed` or `error`.
+ * turn-chime — host half of the bundle.
  *
- * Host half of the bundle; `client.js` is the sidebar tray. No dependencies,
- * no build step.
+ * 1. Plays a short chime when a main DeepSeek Harness conversation turn ends:
+ *    `turn/end` with reason `completed` or `error`.
+ * 2. Mirrors the number of finished-but-unread conversations onto the
+ *    DeepSeek Harness taskbar button (Windows ITaskbarList3 overlay icon), so
+ *    the count is visible without opening the window.
+ *
+ * No dependencies, no build step; `client.js` supplies the sidebar tray.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,6 +38,19 @@ const PS_SCRIPT = [
   '}',
 ].join('\n');
 const PS_ENCODED = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
+
+/**
+ * True for a session the sidebar shows as a conversation: subagent children,
+ * side conversations and their descendants stay silent and uncounted.
+ * `parentSession` alone does not classify a session (rewind children and
+ * historical forks keep theirs); `origin` does.
+ */
+function isMainConversation(header) {
+  if (header === undefined || header === null) return true;
+  if (header.origin === 'subagent' || header.origin === 'side') return false;
+  if ((header.delegationDepth ?? 0) > 0) return false;
+  return true;
+}
 
 function log(message) {
   try {
@@ -67,23 +84,205 @@ function ring(logger) {
   child.unref();
 }
 
+// --- taskbar overlay icon -------------------------------------------------
+
+// ITaskbarList3.SetOverlayIcon is the only way to put a count on the taskbar
+// button; the Electron shell exposes no API for it, so a one-shot Windows
+// PowerShell paints the icon and hands the HICON to the shell. The shell keeps
+// the icon after the process exits, which is what lets this run per change.
+const OVERLAY_CS = [
+  'using System;',
+  'using System.Runtime.InteropServices;',
+  '',
+  'public static class DshTaskbarOverlay',
+  '{',
+  '    [ComImport, Guid("56FDF344-FD6D-11D0-958A-006097C9A090")]',
+  '    private class TaskbarList { }',
+  '',
+  '    [ComImport, Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+  '    private interface ITaskbarList3',
+  '    {',
+  '        [PreserveSig] int HrInit();',
+  '        [PreserveSig] int AddTab(IntPtr hwnd);',
+  '        [PreserveSig] int DeleteTab(IntPtr hwnd);',
+  '        [PreserveSig] int ActivateTab(IntPtr hwnd);',
+  '        [PreserveSig] int SetActiveAlt(IntPtr hwnd);',
+  '        [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);',
+  '        [PreserveSig] int SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);',
+  '        [PreserveSig] int SetProgressState(IntPtr hwnd, int tbpFlags);',
+  '        [PreserveSig] int RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);',
+  '        [PreserveSig] int UnregisterTab(IntPtr hwndTab);',
+  '        [PreserveSig] int SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);',
+  '        [PreserveSig] int SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);',
+  '        [PreserveSig] int ThumbBarAddButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);',
+  '        [PreserveSig] int ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);',
+  '        [PreserveSig] int ThumbBarSetImageList(IntPtr hwnd, IntPtr himl);',
+  '        [PreserveSig] int SetOverlayIcon(IntPtr hwnd, IntPtr hIcon, [MarshalAs(UnmanagedType.LPWStr)] string pszDescription);',
+  '        [PreserveSig] int SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string pszTip);',
+  '        [PreserveSig] int SetThumbnailClip(IntPtr hwnd, IntPtr prcClip);',
+  '    }',
+  '',
+  '    private static ITaskbarList3 list;',
+  '',
+  '    public static int SetOverlay(IntPtr hwnd, IntPtr hicon, string description)',
+  '    {',
+  '        if (list == null)',
+  '        {',
+  '            list = (ITaskbarList3)new TaskbarList();',
+  '            list.HrInit();',
+  '        }',
+  '        return list.SetOverlayIcon(hwnd, hicon, description);',
+  '    }',
+  '}',
+].join('\n');
+
+/** PowerShell that paints a red count badge (count > 0) or clears it (count 0). */
+function taskbarScript(count) {
+  const lines = [
+    `$count = ${count}`,
+    `$log = '${LOG_FILE}'`,
+    'Add-Type -AssemblyName System.Drawing',
+    "$cs = @'\n" + OVERLAY_CS + "\n'@",
+    'Add-Type -TypeDefinition $cs',
+    'try {',
+    "  $proc = Get-Process | Where-Object { $_.ProcessName -like 'DeepSeek Harness*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1",
+    '  if (-not $proc) { throw "no DeepSeek Harness window" }',
+    '  $hwnd = $proc.MainWindowHandle',
+  ];
+  if (count <= 0) {
+    lines.push('  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, [IntPtr]::Zero, "")');
+  } else {
+    lines.push(
+      '  $bmp = New-Object System.Drawing.Bitmap 32, 32',
+      '  $g = [System.Drawing.Graphics]::FromImage($bmp)',
+      '  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias',
+      '  $g.Clear([System.Drawing.Color]::Transparent)',
+      '  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 209, 52, 52))',
+      '  $g.FillEllipse($brush, 0, 0, 31, 31)',
+      "  $text = if ($count -gt 9) { '9+' } else { [string]$count }",
+      '  $size = if ($text.Length -ge 2) { 15 } else { 20 }',
+      "  $font = New-Object System.Drawing.Font('Segoe UI', [single]$size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)",
+      '  $sf = New-Object System.Drawing.StringFormat',
+      '  $sf.Alignment = [System.Drawing.StringAlignment]::Center',
+      '  $sf.LineAlignment = [System.Drawing.StringAlignment]::Center',
+      '  $rect = New-Object System.Drawing.RectangleF(0, 0, 32, 32)',
+      '  $g.DrawString($text, $font, [System.Drawing.Brushes]::White, $rect, $sf)',
+      '  $g.Dispose()',
+      '  $hicon = $bmp.GetHicon()',
+      '  $bmp.Dispose()',
+      '  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, $hicon, "未读完成 $count 个对话")',
+    );
+  }
+  lines.push(
+    '  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar count={1} hr={2}" -f (Get-Date -Format o), $count, $hr)',
+    '} catch {',
+    '  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar ERROR {1}" -f (Get-Date -Format o), $_.Exception.Message)',
+    '}',
+  );
+  return lines.join('\n');
+}
+
 export function apply(ctx) {
   log(`apply() loaded, platform=${process.platform}, chime=${CHIME_FILE}`);
+
+  // Sessions the sidebar does not show as conversations (subagents, side chats).
+  const hiddenSessions = new Set();
+
+  // Last count handed to the shell, and the count the plugin wants shown.
+  let badgeShown = -1;
+  let badgeWanted = -1;
+  let badgeBusy = false;
+
+  const sessionStatus = () => {
+    try {
+      return typeof ctx.get === 'function' ? ctx.get('sessionStatus') : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** Conversations whose latest finished turn is still unread (same rule as the client). */
+  const countUnread = () => {
+    const records = sessionStatus()?.records;
+    if (!records || typeof records.forEach !== 'function') return 0;
+    let count = 0;
+    for (const [id, record] of records) {
+      if (!record) continue;
+      if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
+      if (hiddenSessions.has(id)) continue;
+      const live = ctx.sessions?.get?.(id);
+      if (live !== undefined && !isMainConversation(live.header)) continue;
+      count += 1;
+    }
+    return count;
+  };
+
+  const pumpTaskbar = () => {
+    if (!IS_WINDOWS) return;
+    if (badgeBusy) return;
+    if (badgeWanted === badgeShown) return;
+    const count = badgeWanted;
+    badgeBusy = true;
+    let child;
+    try {
+      const encoded = Buffer.from(taskbarScript(count), 'utf16le').toString('base64');
+      child = spawn(
+        PS_EXE,
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+        { windowsHide: true, stdio: 'ignore' },
+      );
+    } catch (error) {
+      badgeBusy = false;
+      badgeShown = count;
+      log(`taskbar spawn failed: ${error?.message ?? error}`);
+      return;
+    }
+    child.on('error', (error) => log(`taskbar error: ${error?.message ?? error}`));
+    child.on('exit', (code) => {
+      badgeBusy = false;
+      badgeShown = count;
+      log(`taskbar exit code=${code ?? 'null'} count=${count}`);
+      pumpTaskbar();
+    });
+    child.unref();
+  };
+
+  const syncTaskbar = () => {
+    if (!IS_WINDOWS) return;
+    badgeWanted = countUnread();
+    pumpTaskbar();
+  };
+
+  ctx.effect(() => {
+    syncTaskbar();
+    const timer = setInterval(syncTaskbar, 1000);
+    return () => {
+      clearInterval(timer);
+      badgeWanted = 0;
+      pumpTaskbar();
+    };
+  }, 'turn-chime: taskbar badge');
+
   let lastRang = 0;
   ctx.on('session/event', (session, event) => {
+    const header = session?.header;
+    if (session?.id !== undefined && header !== undefined && !isMainConversation(header)) {
+      hiddenSessions.add(session.id);
+    }
     if (event?.type !== 'turn/end') return;
     // Ring for a normal finish and for a turn that died mid-way (execution error).
     const kind = event.data?.reason?.kind;
     if (kind !== 'completed' && kind !== 'error') return;
-    const header = session?.header;
     // Main conversations only: subagent and other delegated sessions stay silent.
-    if (header?.origin === 'subagent') return;
-    if (header?.parentSession !== undefined) return;
-    if ((header?.delegationDepth ?? 0) > 0) return;
+    if (!isMainConversation(header)) return;
     const now = Date.now();
-    if (now - lastRang < 1500) return;
-    lastRang = now;
-    log(`ring kind=${kind} session=${session?.id}`);
-    ring(ctx.logger);
+    if (now - lastRang >= 1500) {
+      lastRang = now;
+      log(`ring kind=${kind} session=${session?.id}`);
+      ring(ctx.logger);
+    }
+    // The status service records this turn during the same event dispatch.
+    const after = setTimeout(syncTaskbar, 50);
+    after.unref?.();
   });
 }
