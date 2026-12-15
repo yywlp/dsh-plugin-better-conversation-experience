@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-turn-chime",
-  "version": "1.0.0",
-  "description": "Plays a short chime on Windows when a main DeepSeek Harness conversation turn finishes normally.",
+  "version": "1.1.0",
+  "description": "Plays a short chime when a main DeepSeek Harness conversation turn finishes (or fails), and pins finished conversations to the top of the sidebar.",
   "type": "module",
   "license": "MIT",
   "author": "yywlp",
@@ -24,11 +24,13 @@
   ],
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "chime.wav",
     "cordis.patch.yml",
     "locale/*.json",
@@ -38,6 +40,18 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-session-status",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
     }
   }
 }

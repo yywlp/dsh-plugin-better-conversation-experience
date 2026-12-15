@@ -1,8 +1,9 @@
 /**
  * turn-chime — play a short chime when a main DeepSeek Harness conversation
- * turn finishes normally (`turn/end` with reason `completed`).
+ * turn ends: `turn/end` with reason `completed` or `error`.
  *
- * Host-only bundle: no dependencies, no build step, no client half.
+ * Host half of the bundle; `client.js` is the sidebar tray. No dependencies,
+ * no build step.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -71,7 +72,9 @@ export function apply(ctx) {
   let lastRang = 0;
   ctx.on('session/event', (session, event) => {
     if (event?.type !== 'turn/end') return;
-    if (event.data?.reason?.kind !== 'completed') return;
+    // Ring for a normal finish and for a turn that died mid-way (execution error).
+    const kind = event.data?.reason?.kind;
+    if (kind !== 'completed' && kind !== 'error') return;
     const header = session?.header;
     // Main conversations only: subagent and other delegated sessions stay silent.
     if (header?.origin === 'subagent') return;
@@ -80,6 +83,7 @@ export function apply(ctx) {
     const now = Date.now();
     if (now - lastRang < 1500) return;
     lastRang = now;
+    log(`ring kind=${kind} session=${session?.id}`);
     ring(ctx.logger);
   });
 }
