@@ -82,6 +82,8 @@ window.__ModuleLoader__.load({
         if (!waiting && !status.completionUnread) continue;
         const row = rows[id];
         if (!row) continue;
+        // Subagent and side sessions never appear in the sidebar workspace list.
+        if (row.origin === 'subagent' || row.origin === 'side') continue;
         out.push({
           id,
           title: row.displayTitle || row.title || id,
