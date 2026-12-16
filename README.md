@@ -1,17 +1,17 @@
 # dsh-plugin-turn-chime
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) plugin that plays a short chime when a **main conversation turn ends** — normally or with an execution error — pins those finished conversations to the top of the sidebar's workspace list until you look at them, and shows the unread count on the DeepSeek Harness taskbar button.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) plugin that plays a short chime when a **main conversation turn ends** — normally or with an execution error — or when **an agent is waiting for your answer** (an approval prompt or an `ask_user_question` call), pins those conversations to the top of the sidebar's workspace list until you deal with them, and shows the unread count on the DeepSeek Harness taskbar button.
 
 中文说明见下方 [中文](#中文)。
 
 ## English
 
-- **Chime** — when a conversation turn ends with `completed` or `error`, the plugin plays a bundled 0.55 s chime (`chime.wav`) once. Cancelled, blocked, or interrupted turns stay silent; so do subagent, side and delegated sessions.
-- **Finished tray** — the client half registers one overlay in the `shell.overlay` slot: a tray anchored to the top of the sidebar's workspace list area. It lists the main conversations whose latest completed turn is still unread (the same shared status the sidebar row badge uses — a conversation you are looking at never appears), newest first, with 完成 / 失败 state dots. Clicking an entry opens the conversation in the main view and scrolls the sidebar to its row; opening the row clears the unread state and the entry leaves. `全部已读` and the per-entry `×` mark read without opening.
+- **Chime** — when a conversation turn ends with `completed` or `error`, or when an agent starts waiting for you (`approval/asked`, or an `ask_user_question` tool call), the plugin plays a bundled 0.55 s chime (`chime.wav`) once. Cancelled, blocked, or interrupted turns stay silent; so do subagent, side and delegated sessions.
+- **Attention tray** — the client half registers one overlay in the `shell.overlay` slot: a tray anchored to the top of the sidebar's workspace list area. Conversations waiting for your answer come first (amber 待回答 dot), then the main conversations whose latest completed turn is still unread (the same shared status the sidebar row badge uses — a conversation you are looking at never appears), newest first, with 完成 / 失败 state dots. Clicking an entry opens the conversation in the main view and scrolls the sidebar to its row; opening the row clears the unread state and the entry leaves. `全部已读` and the per-entry `×` mark read without opening (a waiting entry has no `×` — answering it clears the entry).
 - **Taskbar badge** — the host half mirrors the same unread count onto the DeepSeek Harness taskbar button with an `ITaskbarList3` overlay icon (no UI dependency): a red circle with the number of conversations whose latest turn finished (or failed) and is still unread, `9+` beyond 9. It re-checks once a second from the host's session status records and clears the overlay once nothing is unread.
 - **Windows only** — playback starts a hidden Windows PowerShell that plays the WAV with `System.Media.SoundPlayer`, and the taskbar badge uses the Windows shell's taskbar API. On other platforms the plugin loads but stays inert. If `chime.wav` is missing it falls back to the stock `Windows Notify.wav`, then to `SystemSounds.Asterisk`.
 - **No dependencies, no build step** — `package.json` declares `dsh.bundle` (a `cordis.patch.yml` that mounts the plugin) and `dsh.client` for the web bundle; the host half is `index.js` and the client half is `client.js` (plain `window.__ModuleLoader__.load` with React taken from the page's module table).
-- **How it listens** — `ctx.on('session/event', …)`: it reacts to `turn/end` events whose reason is `completed` or `error`, and ignores sessions that are subagents or side sessions (`origin`) or delegated (`delegationDepth > 0`).
+- **How it listens** — `ctx.on('session/event', …)`: it reacts to `turn/end` events whose reason is `completed` or `error`, to `approval/asked`, and to `tool/call` events naming `ask_user_question`; it ignores sessions that are subagents or side sessions (`origin`) or delegated (`delegationDepth > 0`).
 - **Diagnostics** — each load, event, playback and badge update appends a line to `%TEMP%\dsh-turn-chime.log`.
 - **Turning it off** — disable *Turn chime* in the plugin manager.
 
@@ -28,6 +28,7 @@ Then restart the host (or reload the profile) so the bundle is mounted.
 
 ### Changelog
 
+- **1.4.0** — conversations waiting for an answer (an approval prompt or an `ask_user_question` tool call) now ring the chime and are pinned at the top of the tray, above the finished ones.
 - **1.3.0** — the unread count moved from the conversation header to the Windows taskbar button (overlay icon on the DeepSeek Harness taskbar entry, managed by the host half); the header badge was removed.
 - **1.2.0** — new unread-count badge in the conversation header's right-hand utilities (click to open the newest finished conversation).
 - **1.1.0** — chime now also fires when a turn ends with an execution error; new client half adds the finished-conversation tray at the top of the sidebar workspace list (click to open + scroll to the row, mark read).
@@ -39,12 +40,12 @@ MIT — see [LICENSE](LICENSE).
 
 ## 中文
 
-- **提示音**：主对话回合以 `completed` 或 `error` 结束时，播放一声 0.55 秒的提示音（随包附带的 `chime.wav`）。被取消、被阻断或中断的回合不响；子代理（`origin`）、旁支会话和委派（`delegationDepth > 0`）的会话也不响。
-- **已完成托盘**：客户端半在 `shell.overlay` 槽位注册一个覆盖层，贴在侧边栏工作区列表区域的顶端。它列出「最新完成的回合还没看过」的主对话（用的就是侧边栏行上未读标记的同一份共享状态，正在看的会话不会出现），按更新时间从新到旧排列，带 完成 / 失败 状态点。点一下条目会在主视图打开该会话，并把侧边栏滚动定位到它那一行；打开后未读状态清掉，条目自动离开列表。`全部已读` 和条目上的 `×` 可以直接标记已读而不打开。
+- **提示音**：主对话回合以 `completed` 或 `error` 结束，或代理开始等你回答（`approval/asked`，或 `ask_user_question` 工具调用）时，播放一声 0.55 秒的提示音（随包附带的 `chime.wav`）。被取消、被阻断或中断的回合不响；子代理（`origin`）、旁支会话和委派（`delegationDepth > 0`）的会话也不响。
+- **关注托盘**：客户端半在 `shell.overlay` 槽位注册一个覆盖层，贴在侧边栏工作区列表区域的顶端。正在等你回答的会话排在最前（琥珀色 待回答 圆点），然后是「最新完成的回合还没看过」的主对话（用的就是侧边栏行上未读标记的同一份共享状态，正在看的会话不会出现），按更新时间从新到旧排列，带 完成 / 失败 状态点。点一下条目会在主视图打开该会话，并把侧边栏滚动定位到它那一行；打开后未读状态清掉，条目自动离开列表。`全部已读` 和条目上的 `×` 可以直接标记已读而不打开（待回答的条目没有 `×`，回答后自动消失）。
 - **任务栏徽标**：宿主半把同一个未读数量投到 Windows 任务栏的 DeepSeek Harness 按钮上（`ITaskbarList3` 覆盖图标，不依赖界面）：红色圆底，数字是「最新回合已完成 / 已失败但仍未读」的对话数，超过 9 显示 `9+`。宿主每秒重查一次会话状态记录，全部读完后自动清除覆盖图标。
 - **仅 Windows**：播放时启动一个隐藏的 Windows PowerShell，用 `System.Media.SoundPlayer` 播放 WAV；任务栏徽标用 Windows 任务栏接口。其他平台上插件能装但不发声。`chime.wav` 缺失时回退到系统自带的 `Windows Notify.wav`，再回退到 `SystemSounds.Asterisk`。
 - **零依赖、无构建步骤**：`package.json` 里用 `dsh.bundle` 指向 `cordis.patch.yml` 挂载插件，用 `dsh.client` 声明网页端半包；宿主半是 `index.js`，客户端半是 `client.js`（直接用 `window.__ModuleLoader__.load` 注册，React 从页面的模块表里取）。
-- **工作方式**：宿主半边订阅 `ctx.on('session/event', …)`，只响应 `turn/end` 里 reason 为 `completed` 或 `error` 的事件，并跳过 `origin` 为 `subagent` / `side` 以及 `delegationDepth > 0` 的会话。
+- **工作方式**：宿主半边订阅 `ctx.on('session/event', …)`，响应 `turn/end` 里 reason 为 `completed` 或 `error` 的事件、`approval/asked`，以及 `name` 为 `ask_user_question` 的 `tool/call` 事件；并跳过 `origin` 为 `subagent` / `side` 以及 `delegationDepth > 0` 的会话。
 - **诊断日志**：每次加载、事件、播放和徽标更新都会往 `%TEMP%\dsh-turn-chime.log` 追加一行。
 - **关闭方式**：在插件管理里停用「任务完成提示音」即可。
 
@@ -61,6 +62,7 @@ MIT — see [LICENSE](LICENSE).
 
 ### 更新记录
 
+- **1.4.0** — 等你回答的会话（审批提示或 `ask_user_question` 工具调用）也会响提示音，并置顶在托盘最上方（在已完成条目之上）。
 - **1.3.0** — 未读数量从会话头部移到 Windows 任务栏按钮上（宿主半用覆盖图标实现），移除了头部徽标。
 - **1.2.0** — 新增会话头部右侧的未读数量徽标（点击打开最新的已完成对话）。
 - **1.1.0** — 回合出错结束时也会响；新增客户端半包：侧边栏工作区列表顶端的「已完成」托盘（点击打开并滚动定位到该行、可标记已读）。

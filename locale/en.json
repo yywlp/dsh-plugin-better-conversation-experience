@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Turn chime",
-    "description": "Plays a short chime when a main conversation turn ends (completed or failed), pins the just-finished, still-unread conversations to the top of the sidebar's workspace list, and shows the unread count as a red number badge on the DeepSeek Harness taskbar button. Clicking a sidebar entry opens that conversation and scrolls the sidebar to its row. Cancelled, blocked, or interrupted turns stay silent, and subagent, side and delegated sessions are left out. Sound playback and the taskbar badge use Windows, so the plugin is Windows-only; to silence it, disable this plugin in Plugin Manager."
+    "description": "Plays a short chime when a main conversation turn ends (completed or failed) or when an agent is waiting for your answer (an approval prompt or a question tool), pins those conversations to the top of the sidebar's workspace list (waiting ones first), and shows the unread count as a red number badge on the DeepSeek Harness taskbar button. Clicking a sidebar entry opens that conversation and scrolls the sidebar to its row. Cancelled, blocked, or interrupted turns stay silent, and subagent, side and delegated sessions are left out. Sound playback and the taskbar badge use Windows, so the plugin is Windows-only; to silence it, disable this plugin in Plugin Manager."
   }
 }

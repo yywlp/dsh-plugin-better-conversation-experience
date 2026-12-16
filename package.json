@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-turn-chime",
-  "version": "1.3.0",
-  "description": "Plays a short chime when a main DeepSeek Harness conversation turn finishes (or fails), pins finished conversations to the top of the sidebar, and shows the unread count on the DeepSeek Harness taskbar button (Windows).",
+  "version": "1.4.0",
+  "description": "Plays a short chime when a main DeepSeek Harness conversation turn finishes (or fails) or when an agent is waiting for your answer, pins those conversations to the top of the sidebar, and shows the unread count on the DeepSeek Harness taskbar button (Windows).",
   "type": "module",
   "license": "MIT",
   "author": "yywlp",

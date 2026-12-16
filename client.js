@@ -2,10 +2,12 @@
  * Client half of the turn-chime bundle.
  *
  * A small tray pinned to the top of the sidebar's workspace list. It lists the
- * main conversations whose latest turn finished (or failed) and are still
- * unread — the same "completion unread" state the sidebar rows show. Clicking
- * an entry opens that conversation in the main view and scrolls the sidebar to
- * its row; a completion the user is already looking at never shows up here.
+ * main conversations that need the user: those waiting for an answer (a
+ * pending approval or question) at the top, then those whose latest turn
+ * finished (or failed) and are still unread — the same "completion unread"
+ * state the sidebar rows show. Clicking an entry opens that conversation in
+ * the main view and scrolls the sidebar to its row; a completion the user is
+ * already looking at never shows up here.
  */
 window.__ModuleLoader__.load({
   id: '@local/turn-chime',
@@ -66,23 +68,29 @@ window.__ModuleLoader__.load({
       return document.querySelector(`[data-row-key="${escaped}"]`);
     }
 
-    /** Main conversations whose latest finished turn is still unread, newest first. */
-    function finishedItems(statuses, sessions) {
+    /**
+     * Main conversations waiting for an answer or finished but unread.
+     * Conversations waiting for an answer come first, then newest first.
+     */
+    function attentionItems(statuses, sessions) {
       const rows = sessions && sessions.byId ? sessions.byId : {};
       const out = [];
       if (!statuses) return out;
       for (const [id, status] of statuses) {
-        if (!status || !status.completionUnread) continue;
+        if (!status) continue;
+        const waiting = status.pendingInteraction !== undefined && status.pendingInteraction !== null;
+        if (!waiting && !status.completionUnread) continue;
         const row = rows[id];
         if (!row) continue;
         out.push({
           id,
           title: row.displayTitle || row.title || id,
-          failed: status.completionFailed === true,
+          waiting,
+          failed: !waiting && status.completionFailed === true,
           updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : 0,
         });
       }
-      out.sort((left, right) => right.updatedAt - left.updatedAt);
+      out.sort((left, right) => (Number(right.waiting) - Number(left.waiting)) || (right.updatedAt - left.updatedAt));
       return out;
     }
 
@@ -118,13 +126,16 @@ window.__ModuleLoader__.load({
 
     function TrayItem({ item, onOpen, onDismiss }) {
       const [hover, setHover] = useState(false);
-      const accent = item.failed
-        ? 'var(--dsw-alias-state-error-primary, #d9534f)'
-        : 'var(--dsw-alias-state-success-primary, #3fae6a)';
+      const accent = item.waiting
+        ? 'var(--dsw-alias-state-warn-primary, #d9a520)'
+        : item.failed
+          ? 'var(--dsw-alias-state-error-primary, #d9534f)'
+          : 'var(--dsw-alias-state-success-primary, #3fae6a)';
+      const stateLabel = item.waiting ? '待回答' : item.failed ? '失败' : '完成';
       return h('div', {
         role: 'button',
         tabIndex: 0,
-        title: item.failed ? `${item.title} — 执行失败` : `${item.title} — 已完成`,
+        title: `${item.title} — ${item.waiting ? '等待你回答' : item.failed ? '执行失败' : '已完成'}`,
         onClick: () => onOpen(item.id),
         onKeyDown: (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -150,8 +161,9 @@ window.__ModuleLoader__.load({
         }, item.title),
         h('span', {
           style: { flex: '0 0 auto', fontSize: 11, color: accent, opacity: 0.95 },
-        }, item.failed ? '失败' : '完成'),
-        h('button', {
+        }, stateLabel),
+        // A pending interaction clears by answering it, not by marking it read.
+        item.waiting ? null : h('button', {
           type: 'button',
           'aria-label': '标记为已读',
           title: '标记为已读',
@@ -171,7 +183,7 @@ window.__ModuleLoader__.load({
       const statuses = useSnapshot(api.status);
       const sessions = useSnapshot(api.sessions);
 
-      const items = useMemo(() => finishedItems(statuses, sessions), [statuses, sessions]);
+      const items = useMemo(() => attentionItems(statuses, sessions), [statuses, sessions]);
 
       const box = useAnchorBox(items.length > 0);
       if (items.length === 0 || box === null) return null;
@@ -181,7 +193,14 @@ window.__ModuleLoader__.load({
         revealRow(id);
       };
 
-      const dismissAll = () => { for (const item of items) api.markRead(item.id); };
+      const waitingCount = items.filter(item => item.waiting).length;
+      const doneCount = items.length - waitingCount;
+      const dismissAll = () => { for (const item of items) if (!item.waiting) api.markRead(item.id); };
+      const headText = waitingCount > 0 && doneCount > 0
+        ? `待回答 ${waitingCount} · 已完成 ${doneCount}`
+        : waitingCount > 0
+          ? `待回答 ${waitingCount}`
+          : (doneCount > 1 ? `已完成 ${doneCount}` : '已完成');
 
       const children = [
         h('div', {
@@ -196,8 +215,8 @@ window.__ModuleLoader__.load({
               flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               fontSize: 11, color: 'var(--dsw-alias-label-tertiary, #8c8c8c)',
             },
-          }, items.length > 1 ? `已完成 ${items.length}` : '已完成'),
-          h('button', {
+          }, headText),
+          doneCount > 0 ? h('button', {
             type: 'button',
             title: '全部标记为已读',
             onClick: dismissAll,
@@ -206,7 +225,7 @@ window.__ModuleLoader__.load({
               borderRadius: 6, cursor: 'pointer', fontSize: 11,
               color: 'var(--dsw-alias-label-tertiary, #8c8c8c)',
             },
-          }, '全部已读'),
+          }, '全部已读') : null,
         ),
       ];
 

@@ -1,8 +1,10 @@
 /**
  * turn-chime — host half of the bundle.
  *
- * 1. Plays a short chime when a main DeepSeek Harness conversation turn ends:
- *    `turn/end` with reason `completed` or `error`.
+ * 1. Plays a short chime when a main DeepSeek Harness conversation turn ends
+ *    (`turn/end` with reason `completed` or `error`), and when an agent in it
+ *    starts waiting for the user: `approval/asked`, or an `ask_user_question`
+ *    tool call that blocks the turn until the question is answered.
  * 2. Mirrors the number of finished-but-unread conversations onto the
  *    DeepSeek Harness taskbar button (Windows ITaskbarList3 overlay icon), so
  *    the count is visible without opening the window.
@@ -201,6 +203,15 @@ export function apply(ctx) {
     }
   };
 
+  /** Cordis 在没声明 inject 时直接读 ctx.sessions 会抛错 — 同 sessionStatus 一样走 ctx.get 防御式取。 */
+  const sessionsService = () => {
+    try {
+      return typeof ctx.get === 'function' ? ctx.get('sessions') : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   /** Conversations whose latest finished turn is still unread (same rule as the client). */
   const countUnread = () => {
     const records = sessionStatus()?.records;
@@ -210,7 +221,7 @@ export function apply(ctx) {
       if (!record) continue;
       if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
       if (hiddenSessions.has(id)) continue;
-      const live = ctx.sessions?.get?.(id);
+      const live = sessionsService()?.get?.(id);
       if (live !== undefined && !isMainConversation(live.header)) continue;
       count += 1;
     }
@@ -249,7 +260,13 @@ export function apply(ctx) {
 
   const syncTaskbar = () => {
     if (!IS_WINDOWS) return;
-    badgeWanted = countUnread();
+    // 定时器里未捕获的异常会直接打挂宿主进程，这里兜住。
+    try {
+      badgeWanted = countUnread();
+    } catch (error) {
+      log(`taskbar count failed: ${error?.message ?? error}`);
+      return;
+    }
     pumpTaskbar();
   };
 
@@ -264,25 +281,42 @@ export function apply(ctx) {
   }, 'turn-chime: taskbar badge');
 
   let lastRang = 0;
+  const ringOnce = (kind, sessionId) => {
+    const now = Date.now();
+    if (now - lastRang < 1500) return;
+    lastRang = now;
+    log(`ring kind=${kind} session=${sessionId}`);
+    ring(ctx.logger);
+  };
+
   ctx.on('session/event', (session, event) => {
     const header = session?.header;
     if (session?.id !== undefined && header !== undefined && !isMainConversation(header)) {
       hiddenSessions.add(session.id);
     }
-    if (event?.type !== 'turn/end') return;
-    // Ring for a normal finish and for a turn that died mid-way (execution error).
-    const kind = event.data?.reason?.kind;
-    if (kind !== 'completed' && kind !== 'error') return;
+    if (!event) return;
     // Main conversations only: subagent and other delegated sessions stay silent.
     if (!isMainConversation(header)) return;
-    const now = Date.now();
-    if (now - lastRang >= 1500) {
-      lastRang = now;
-      log(`ring kind=${kind} session=${session?.id}`);
-      ring(ctx.logger);
+
+    if (event.type === 'turn/end') {
+      // Ring for a normal finish and for a turn that died mid-way (execution error).
+      const kind = event.data?.reason?.kind;
+      if (kind !== 'completed' && kind !== 'error') return;
+      ringOnce(kind, session?.id);
+      // The status service records this turn during the same event dispatch.
+      const after = setTimeout(syncTaskbar, 50);
+      after.unref?.();
+      return;
     }
-    // The status service records this turn during the same event dispatch.
-    const after = setTimeout(syncTaskbar, 50);
-    after.unref?.();
+
+    // An agent waiting for the user: an approval prompt, or ask_user_question
+    // blocking the turn until the question is answered.
+    if (event.type === 'approval/asked') {
+      ringOnce('approval', session?.id);
+      return;
+    }
+    if (event.type === 'tool/call' && event.data?.name === 'ask_user_question') {
+      ringOnce('question', session?.id);
+    }
   });
 }
