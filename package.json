@@ -1,17 +1,17 @@
 {
-  "name": "dsh-plugin-turn-chime",
-  "version": "1.5.1",
+  "name": "dsh-plugin-better-conversation-experience",
+  "version": "2.0.0",
   "description": "Plays a short chime when a main DeepSeek Harness conversation turn finishes (or fails) or when an agent is waiting for your answer, pins those conversations to the top of the sidebar, and shows how many conversations need you (waiting or unread) on the DeepSeek Harness taskbar button (Windows).",
   "type": "module",
   "license": "MIT",
   "author": "yywlp",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yywlp/dsh-plugin-turn-chime.git"
+    "url": "git+https://github.com/yywlp/dsh-plugin-better-conversation-experience.git"
   },
-  "homepage": "https://github.com/yywlp/dsh-plugin-turn-chime#readme",
+  "homepage": "https://github.com/yywlp/dsh-plugin-better-conversation-experience#readme",
   "bugs": {
-    "url": "https://github.com/yywlp/dsh-plugin-turn-chime/issues"
+    "url": "https://github.com/yywlp/dsh-plugin-better-conversation-experience/issues"
   },
   "keywords": [
     "dsh",
@@ -20,7 +20,10 @@
     "notification",
     "sound",
     "chime",
-    "turn-end"
+    "turn-end",
+    "attention",
+    "unread",
+    "taskbar"
   ],
   "exports": {
     ".": "./index.js",

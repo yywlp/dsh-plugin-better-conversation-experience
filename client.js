@@ -1,5 +1,5 @@
 /**
- * Client half of the turn-chime bundle.
+ * Client half of the better-conversation-experience bundle.
  *
  * A small tray pinned to the top of the sidebar's workspace list. It lists the
  * main conversations that need the user: those waiting for an answer (a
@@ -10,7 +10,7 @@
  * already looking at never shows up here.
  */
 window.__ModuleLoader__.load({
-  id: '@local/turn-chime',
+  id: 'dsh-plugin-better-conversation-experience',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -241,7 +241,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', {
-        'data-turn-chime-tray': '',
+        'data-better-conversation-experience-tray': '',
         style: {
           position: 'fixed',
           left: box.left + 8,
@@ -285,7 +285,7 @@ window.__ModuleLoader__.load({
         };
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
-          id: 'turn-chime-finished',
+          id: 'better-conversation-experience-finished',
           order: 30,
         }, FinishedTray));
       },

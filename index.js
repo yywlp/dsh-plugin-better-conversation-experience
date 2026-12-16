@@ -1,5 +1,5 @@
 /**
- * turn-chime — host half of the bundle.
+ * better-conversation-experience — host half of the bundle.
  *
  * 1. Plays a short chime when a main DeepSeek Harness conversation turn ends
  *    (`turn/end` with reason `completed` or `error`), and when an agent in it
@@ -25,7 +25,7 @@ const PS_EXE = `${WINDOWS_DIR}\\System32\\WindowsPowerShell\\v1.0\\powershell.ex
 // Bundled chime: a 0.55 s 392 Hz tone. The stock Windows Notify.wav peaks at
 // only 8% and is easy to miss.
 const CHIME_FILE = fileURLToPath(new URL('./chime.wav', import.meta.url));
-const LOG_FILE = path.join(os.tmpdir(), 'dsh-turn-chime.log');
+const LOG_FILE = path.join(os.tmpdir(), 'dsh-better-conversation-experience.log');
 
 // EncodedCommand avoids every quoting layer between Node, cmd and PowerShell.
 const PS_SCRIPT = [
@@ -75,12 +75,12 @@ function ring(logger) {
     );
     log(`player started pid=${child.pid ?? '?'}`);
   } catch (error) {
-    logger?.warn?.(`turn-chime: could not start the sound player: ${error?.message ?? error}`);
+    logger?.warn?.(`better-conversation-experience: could not start the sound player: ${error?.message ?? error}`);
     log(`player start failed: ${error?.message ?? error}`);
     return;
   }
   child.on('error', (error) => {
-    logger?.warn?.(`turn-chime: sound player error: ${error?.message ?? error}`);
+    logger?.warn?.(`better-conversation-experience: sound player error: ${error?.message ?? error}`);
     log(`player error: ${error?.message ?? error}`);
   });
   child.on('exit', (code) => log(`player exit code=${code ?? 'null'}`));
@@ -360,7 +360,7 @@ export function apply(ctx) {
       badgeWanted = 0;
       pumpTaskbar();
     };
-  }, 'turn-chime: taskbar badge');
+  }, 'better-conversation-experience: taskbar badge');
 
   let lastRang = 0;
   const ringOnce = (kind, sessionId) => {
