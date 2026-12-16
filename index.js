@@ -240,6 +240,7 @@ export function apply(ctx) {
    * not live, so only the persisted session corpus still knows their origin.
    */
   const corpusHidden = new Set();
+  let corpusReady = false;
   let corpusPending = null;
   const refreshCorpus = () => {
     if (corpusPending !== null) return;
@@ -259,7 +260,9 @@ export function apply(ctx) {
             if (isMainConversation(header)) corpusHidden.delete(header.id);
             else corpusHidden.add(header.id);
           }
+          corpusReady = true;
           log(`corpus refreshed sessions=${records?.length ?? 0} hidden=${corpusHidden.size}`);
+          syncTaskbar();
         })
         .catch((error) => log(`corpus refresh failed: ${error?.message ?? error}`))
         .finally(() => {
@@ -284,7 +287,12 @@ export function apply(ctx) {
         if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
         if (hiddenSessions.has(id)) continue;
         const live = sessionsService()?.get?.(id);
-        if (live !== undefined ? !isMainConversation(live.header) : corpusHidden.has(id)) continue;
+        if (live !== undefined) {
+          if (!isMainConversation(live.header)) continue;
+        } else if (!corpusReady || corpusHidden.has(id)) {
+          // Until the corpus is read, a finished session's origin is unknown.
+          continue;
+        }
         ids.add(id);
       }
     }
