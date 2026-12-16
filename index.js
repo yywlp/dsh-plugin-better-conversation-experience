@@ -236,9 +236,45 @@ export function apply(ctx) {
   };
 
   /**
+   * Subagent / side sessions that finished before this plugin loaded: they are
+   * not live, so only the persisted session corpus still knows their origin.
+   */
+  const corpusHidden = new Set();
+  let corpusPending = null;
+  const refreshCorpus = () => {
+    if (corpusPending !== null) return;
+    let query;
+    try {
+      query = typeof ctx.get === 'function' ? ctx.get('sessionQuery') : undefined;
+    } catch {
+      query = undefined;
+    }
+    if (typeof query?.listSessions !== 'function') return;
+    try {
+      corpusPending = Promise.resolve(query.listSessions())
+        .then((records) => {
+          for (const record of records ?? []) {
+            const header = record?.header;
+            if (header?.id === undefined) continue;
+            if (isMainConversation(header)) corpusHidden.delete(header.id);
+            else corpusHidden.add(header.id);
+          }
+          log(`corpus refreshed sessions=${records?.length ?? 0} hidden=${corpusHidden.size}`);
+        })
+        .catch((error) => log(`corpus refresh failed: ${error?.message ?? error}`))
+        .finally(() => {
+          corpusPending = null;
+        });
+    } catch (error) {
+      log(`corpus refresh failed: ${error?.message ?? error}`);
+    }
+  };
+
+  /**
    * Conversations that need the user: waiting for an answer (approval prompt
    * or question), or finished with an unread turn (same rule as the client).
    */
+  let lastAttention = -1;
   const countAttention = () => {
     const ids = new Set(waiting.keys());
     const records = sessionStatus()?.records;
@@ -248,9 +284,13 @@ export function apply(ctx) {
         if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
         if (hiddenSessions.has(id)) continue;
         const live = sessionsService()?.get?.(id);
-        if (live !== undefined && !isMainConversation(live.header)) continue;
+        if (live !== undefined ? !isMainConversation(live.header) : corpusHidden.has(id)) continue;
         ids.add(id);
       }
+    }
+    if (ids.size !== lastAttention) {
+      lastAttention = ids.size;
+      log(`attention n=${ids.size}`);
     }
     return ids.size;
   };
@@ -303,9 +343,12 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     syncTaskbar();
+    refreshCorpus();
     const timer = setInterval(syncTaskbar, 1000);
+    const corpusTimer = setInterval(refreshCorpus, 60000);
     return () => {
       clearInterval(timer);
+      clearInterval(corpusTimer);
       badgeWanted = 0;
       pumpTaskbar();
     };

@@ -28,6 +28,7 @@ Then restart the host (or reload the profile) so the bundle is mounted.
 
 ### Changelog
 
+- **1.5.1** — the taskbar badge no longer counts subagent/side sessions (for example Mnemon review runs) that the sidebar does not show; the count matches the tray.
 - **1.5.0** — the taskbar badge now also counts conversations waiting for your answer (an open approval prompt or `ask_user_question`), not only unread finished ones; the badge tooltip says how many are waiting.
 - **1.4.1** — the tray no longer lists subagent/side sessions (such as Mnemon review runs); only sidebar conversations appear.
 - **1.4.0** — conversations waiting for an answer (an approval prompt or an `ask_user_question` tool call) now ring the chime and are pinned at the top of the tray, above the finished ones.
@@ -64,6 +65,7 @@ MIT — see [LICENSE](LICENSE).
 
 ### 更新记录
 
+- **1.5.1** — 任务栏徽标不再把侧边栏看不到的子代理 / 旁支会话（比如 Mnemon 的 review 运行）算进去，数量与托盘一致。
 - **1.5.0** — 任务栏徽标把「等你回答」的对话也算进去（审批提示或 `ask_user_question` 还开着），不再只算未读的完成对话；徽标提示文字会写明有几个在等你回答。
 - **1.4.1** — 托盘不再列出子代理 / 旁支会话（比如 Mnemon 的 review 运行），只显示侧边栏里的对话。
 - **1.4.0** — 等你回答的会话（审批提示或 `ask_user_question` 工具调用）也会响提示音，并置顶在托盘最上方（在已完成条目之上）。
