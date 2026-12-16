@@ -5,9 +5,10 @@
  *    (`turn/end` with reason `completed` or `error`), and when an agent in it
  *    starts waiting for the user: `approval/asked`, or an `ask_user_question`
  *    tool call that blocks the turn until the question is answered.
- * 2. Mirrors the number of finished-but-unread conversations onto the
- *    DeepSeek Harness taskbar button (Windows ITaskbarList3 overlay icon), so
- *    the count is visible without opening the window.
+ * 2. Mirrors the number of conversations that need the user — waiting for an
+ *    answer (approval prompt / question) or finished with an unread turn —
+ *    onto the DeepSeek Harness taskbar button (Windows ITaskbarList3 overlay
+ *    icon), so the count is visible without opening the window.
  *
  * No dependencies, no build step; `client.js` supplies the sidebar tray.
  */
@@ -139,7 +140,7 @@ const OVERLAY_CS = [
 ].join('\n');
 
 /** PowerShell that paints a red count badge (count > 0) or clears it (count 0). */
-function taskbarScript(count) {
+function taskbarScript(count, description) {
   const lines = [
     `$count = ${count}`,
     `$log = '${LOG_FILE}'`,
@@ -172,11 +173,11 @@ function taskbarScript(count) {
       '  $g.Dispose()',
       '  $hicon = $bmp.GetHicon()',
       '  $bmp.Dispose()',
-      '  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, $hicon, "未读完成 $count 个对话")',
+      '  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, $hicon, "' + description + '")',
     );
   }
   lines.push(
-    '  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar count={1} hr={2}" -f (Get-Date -Format o), $count, $hr)',
+    `  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar count={1} hr={2} desc={3}" -f (Get-Date -Format o), $count, $hr, '${description}')`,
     '} catch {',
     '  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar ERROR {1}" -f (Get-Date -Format o), $_.Exception.Message)',
     '}',
@@ -190,9 +191,31 @@ export function apply(ctx) {
   // Sessions the sidebar does not show as conversations (subagents, side chats).
   const hiddenSessions = new Set();
 
+  // Conversations with an answer of the user outstanding: an approval prompt
+  // or an `ask_user_question` tool call (`pendingInteraction` on the client).
+  // sessionId -> Set of tokens, so overlapping prompts in one turn count once.
+  const waiting = new Map();
+  const addWaiting = (sessionId, token) => {
+    if (sessionId === undefined) return;
+    let set = waiting.get(sessionId);
+    if (set === undefined) waiting.set(sessionId, (set = new Set()));
+    set.add(token);
+  };
+  const dropWaiting = (sessionId, token) => {
+    const set = waiting.get(sessionId);
+    if (set === undefined) return;
+    if (token === undefined) {
+      waiting.delete(sessionId);
+      return;
+    }
+    set.delete(token);
+    if (set.size === 0) waiting.delete(sessionId);
+  };
+
   // Last count handed to the shell, and the count the plugin wants shown.
   let badgeShown = -1;
   let badgeWanted = -1;
+  let badgeDescription = '';
   let badgeBusy = false;
 
   const sessionStatus = () => {
@@ -212,20 +235,24 @@ export function apply(ctx) {
     }
   };
 
-  /** Conversations whose latest finished turn is still unread (same rule as the client). */
-  const countUnread = () => {
+  /**
+   * Conversations that need the user: waiting for an answer (approval prompt
+   * or question), or finished with an unread turn (same rule as the client).
+   */
+  const countAttention = () => {
+    const ids = new Set(waiting.keys());
     const records = sessionStatus()?.records;
-    if (!records || typeof records.forEach !== 'function') return 0;
-    let count = 0;
-    for (const [id, record] of records) {
-      if (!record) continue;
-      if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
-      if (hiddenSessions.has(id)) continue;
-      const live = sessionsService()?.get?.(id);
-      if (live !== undefined && !isMainConversation(live.header)) continue;
-      count += 1;
+    if (records && typeof records.forEach === 'function') {
+      for (const [id, record] of records) {
+        if (!record) continue;
+        if (record.manualUnread !== true && !(record.completedTurn > record.readTurn)) continue;
+        if (hiddenSessions.has(id)) continue;
+        const live = sessionsService()?.get?.(id);
+        if (live !== undefined && !isMainConversation(live.header)) continue;
+        ids.add(id);
+      }
     }
-    return count;
+    return ids.size;
   };
 
   const pumpTaskbar = () => {
@@ -236,7 +263,7 @@ export function apply(ctx) {
     badgeBusy = true;
     let child;
     try {
-      const encoded = Buffer.from(taskbarScript(count), 'utf16le').toString('base64');
+      const encoded = Buffer.from(taskbarScript(count, badgeDescription), 'utf16le').toString('base64');
       child = spawn(
         PS_EXE,
         ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
@@ -262,7 +289,11 @@ export function apply(ctx) {
     if (!IS_WINDOWS) return;
     // 定时器里未捕获的异常会直接打挂宿主进程，这里兜住。
     try {
-      badgeWanted = countUnread();
+      const waitingCount = waiting.size;
+      const total = countAttention();
+      badgeWanted = total;
+      badgeDescription =
+        waitingCount > 0 ? `需要你回答 ${waitingCount} 个对话` : `未读完成 ${total} 个对话`;
     } catch (error) {
       log(`taskbar count failed: ${error?.message ?? error}`);
       return;
@@ -299,10 +330,11 @@ export function apply(ctx) {
     if (!isMainConversation(header)) return;
 
     if (event.type === 'turn/end') {
+      // A finished turn settles whatever prompt was still open in it.
+      dropWaiting(session?.id);
       // Ring for a normal finish and for a turn that died mid-way (execution error).
       const kind = event.data?.reason?.kind;
-      if (kind !== 'completed' && kind !== 'error') return;
-      ringOnce(kind, session?.id);
+      if (kind === 'completed' || kind === 'error') ringOnce(kind, session?.id);
       // The status service records this turn during the same event dispatch.
       const after = setTimeout(syncTaskbar, 50);
       after.unref?.();
@@ -312,11 +344,32 @@ export function apply(ctx) {
     // An agent waiting for the user: an approval prompt, or ask_user_question
     // blocking the turn until the question is answered.
     if (event.type === 'approval/asked') {
+      addWaiting(session?.id, `a:${event.data?.id ?? ''}`);
       ringOnce('approval', session?.id);
+      const after = setTimeout(syncTaskbar, 60);
+      after.unref?.();
+      return;
+    }
+    if (event.type === 'approval/decided') {
+      dropWaiting(session?.id, `a:${event.data?.id ?? ''}`);
+      const after = setTimeout(syncTaskbar, 60);
+      after.unref?.();
       return;
     }
     if (event.type === 'tool/call' && event.data?.name === 'ask_user_question') {
+      addWaiting(session?.id, `q:${event.data?.callId ?? ''}`);
       ringOnce('question', session?.id);
+      const after = setTimeout(syncTaskbar, 60);
+      after.unref?.();
+      return;
+    }
+    if (event.type === 'tool/result') {
+      const callId = event.data?.message?.toolCallId;
+      if (callId !== undefined) {
+        dropWaiting(session?.id, `q:${callId}`);
+        const after = setTimeout(syncTaskbar, 60);
+        after.unref?.();
+      }
     }
   });
 }
