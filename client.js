@@ -281,6 +281,25 @@ window.__ModuleLoader__.load({
       return '';
     }
 
+    // The desktop bridge is a cordis namespaced service. `ctx.get()` bypasses the
+    // inject requirement, so probe every spelling instead of relying on one shape.
+    function findDesktopFiles(ctx) {
+      const probes = [
+        () => ctx.get('remote.desktopFiles'),
+        () => ctx.get('remote').desktopFiles,
+        () => ctx.remote.desktopFiles,
+      ];
+      for (const probe of probes) {
+        try {
+          const service = probe();
+          if (service && typeof service.open === 'function') return service;
+        } catch {
+          // try the next spelling
+        }
+      }
+      return undefined;
+    }
+
     function looksLikeDirectory(path) {
       if (/[\\/]$/.test(path)) return true;
       const base = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
@@ -326,6 +345,9 @@ window.__ModuleLoader__.load({
 
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
           const onExplorerClick = (event) => {
+            try { handleExplorerClick(event); } catch { /* never disturb the chat link itself */ }
+          };
+          const handleExplorerClick = (event) => {
             if (!event || !event.ctrlKey || event.altKey || event.shiftKey) return;
             if (typeof event.button === 'number' && event.button !== 0) return;
             const target = event.target;
@@ -337,9 +359,8 @@ window.__ModuleLoader__.load({
             const title = typeof button.getAttribute === 'function' ? button.getAttribute('title') : null;
             const path = resolveLocalPath(title);
             if (!path) return;
-            const remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined;
-            const desktopFiles = remote && remote.desktopFiles;
-            if (!desktopFiles || typeof desktopFiles.open !== 'function') return;
+            const desktopFiles = findDesktopFiles(ctx);
+            if (!desktopFiles) return;
             event.preventDefault();
             event.stopPropagation();
             if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
