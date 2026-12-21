@@ -265,6 +265,29 @@ window.__ModuleLoader__.load({
       }, children);
     }
 
+    // Ctrl+Click on a local file/folder link opens Windows Explorer instead of the preview panel.
+    const EXPLORER_LINK_CLASS = /(?:^|\s)[A-Za-z0-9_-]+_file(?:Link|Mention)(?:\s|$)/;
+
+    function resolveLocalPath(raw) {
+      let s = String(raw == null ? '' : raw).trim().replace(/^["']|["']$/g, '');
+      if (!s) return '';
+      if (/^file:\/\//i.test(s)) {
+        try { s = decodeURIComponent(s.replace(/^file:\/\//i, '')); } catch { return ''; }
+        if (/^\/[A-Za-z]:/.test(s)) s = s.slice(1);
+      }
+      const withLine = s.match(/^(.*\.[^\\/:.]+):(\d+)(?::\d+)?$/);
+      if (withLine) s = withLine[1];
+      if (/^[A-Za-z]:[\\/]/.test(s) || /^\\\\[^\\]+\\[^\\]+/.test(s)) return s.replace(/\//g, '\\');
+      return '';
+    }
+
+    function looksLikeDirectory(path) {
+      if (/[\\/]$/.test(path)) return true;
+      const base = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
+      if (!base || base === '.' || base === '..') return true;
+      return !/\.[^.]/.test(base);
+    }
+
     return {
       inject: ['slots', 'uiSession', 'uiSession.sessionStatus', 'sessions', 'uiWorkspace'],
       apply(ctx) {
@@ -288,6 +311,37 @@ window.__ModuleLoader__.load({
           id: 'better-conversation-experience-finished',
           order: 30,
         }, FinishedTray));
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          const onExplorerClick = (event) => {
+            if (!event || !event.ctrlKey || event.altKey || event.shiftKey) return;
+            if (typeof event.button === 'number' && event.button !== 0) return;
+            const target = event.target;
+            if (!target || typeof target.closest !== 'function') return;
+            const button = target.closest('button');
+            if (!button) return;
+            const className = typeof button.className === 'string' ? button.className : '';
+            if (!EXPLORER_LINK_CLASS.test(className)) return;
+            const title = typeof button.getAttribute === 'function' ? button.getAttribute('title') : null;
+            const path = resolveLocalPath(title);
+            if (!path) return;
+            const remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined;
+            const desktopFiles = remote && remote.desktopFiles;
+            if (!desktopFiles || typeof desktopFiles.open !== 'function') return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+            const request = looksLikeDirectory(path) ? { path } : { path, action: 'reveal' };
+            try {
+              const pending = desktopFiles.open(request);
+              if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+            } catch {
+              // Explorer hand-off is best effort; the link keeps its normal preview action next time.
+            }
+          };
+          window.addEventListener('click', onExplorerClick, true);
+          ctx.effect(() => () => window.removeEventListener('click', onExplorerClick, true));
+        }
       },
     };
   },
