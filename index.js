@@ -1,5 +1,5 @@
 /**
- * better-conversation-experience — host half of the bundle.
+ * better-experience — host half of the bundle.
  *
  * 1. Plays a short chime when a main DeepSeek Harness conversation turn ends
  *    (`turn/end` with reason `completed` or `error`), and when an agent in it
@@ -17,6 +17,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as btw from './btw/index.js';
+
+export const inject = btw.inject;
+export const Config = btw.Config;
 
 const IS_WINDOWS = process.platform === 'win32';
 const WINDOWS_DIR = process.env.SystemRoot ?? 'C:\\Windows';
@@ -25,7 +29,7 @@ const PS_EXE = `${WINDOWS_DIR}\\System32\\WindowsPowerShell\\v1.0\\powershell.ex
 // Bundled chime: a 0.55 s 392 Hz tone. The stock Windows Notify.wav peaks at
 // only 8% and is easy to miss.
 const CHIME_FILE = fileURLToPath(new URL('./chime.wav', import.meta.url));
-const LOG_FILE = path.join(os.tmpdir(), 'dsh-better-conversation-experience.log');
+const LOG_FILE = path.join(os.tmpdir(), 'dsh-better-experience.log');
 
 // EncodedCommand avoids every quoting layer between Node, cmd and PowerShell.
 const PS_SCRIPT = [
@@ -75,12 +79,12 @@ function ring(logger) {
     );
     log(`player started pid=${child.pid ?? '?'}`);
   } catch (error) {
-    logger?.warn?.(`better-conversation-experience: could not start the sound player: ${error?.message ?? error}`);
+    logger?.warn?.(`better-experience: could not start the sound player: ${error?.message ?? error}`);
     log(`player start failed: ${error?.message ?? error}`);
     return;
   }
   child.on('error', (error) => {
-    logger?.warn?.(`better-conversation-experience: sound player error: ${error?.message ?? error}`);
+    logger?.warn?.(`better-experience: sound player error: ${error?.message ?? error}`);
     log(`player error: ${error?.message ?? error}`);
   });
   child.on('exit', (code) => log(`player exit code=${code ?? 'null'}`));
@@ -185,7 +189,7 @@ function taskbarScript(count, description) {
   return lines.join('\n');
 }
 
-export function apply(ctx) {
+export function apply(ctx, config) {
   log(`apply() loaded, platform=${process.platform}, chime=${CHIME_FILE}`);
 
   // Sessions the sidebar does not show as conversations (subagents, side chats).
@@ -360,7 +364,7 @@ export function apply(ctx) {
       badgeWanted = 0;
       pumpTaskbar();
     };
-  }, 'better-conversation-experience: taskbar badge');
+  }, 'better-experience: taskbar badge');
 
   let lastRang = 0;
   const ringOnce = (kind, sessionId) => {
@@ -423,4 +427,7 @@ export function apply(ctx) {
       }
     }
   });
+
+  // Side questions (/btw) and temporary chat, integrated from iluluyu-dsh-btw.
+  btw.apply(ctx, config);
 }

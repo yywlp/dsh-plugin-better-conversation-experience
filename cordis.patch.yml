@@ -1,4 +1,4 @@
-# dsh-plugin-better-conversation-experience bundle layer: mounts the host-only better-conversation-experience plugin.
+# dsh-plugin-better-experience bundle layer: mounts Better Experience (host: chime, taskbar badge, /btw side questions and temporary chat; client: attention tray, Ctrl+Click Explorer links, /btw UI).
 - insert:
-    - id: better-conversation-experience
-      name: dsh-plugin-better-conversation-experience
+    - id: better-experience
+      name: dsh-plugin-better-experience

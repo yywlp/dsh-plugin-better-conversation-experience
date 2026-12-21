@@ -1,4 +1,93 @@
-在会话  **完成**  或者  **失败**  或者  **需要人工回答问题**  时发出提示音，并且会在任务栏的图标右上角显示一个红色的数字表示需要处理的会话数量（类似于codex）。
+# dsh-plugin-better-experience
 
-同时在dsh内有会话遇到上述情况会在左边的会话栏最上方列出来方便直接点击。
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) plugin that plays a short chime when a **main conversation turn ends** — normally or with an execution error — or when **an agent is waiting for your answer** (an approval prompt or an `ask_user_question` call), pins those conversations to the top of the sidebar's workspace list until you deal with them, and shows the unread count on the DeepSeek Harness taskbar button. It also adds `/btw` side questions and temporary chat (integrated from `iluluyu-dsh-btw` v0.1.3) and Ctrl+Click to open local links in Windows Explorer.
 
+## 简介
+
+在会话 **完成**、**失败** 或 **需要人工回答问题** 时发出提示音，并在任务栏的 DeepSeek Harness 图标右上角用红色数字显示需要处理的会话数量（类似 Codex）。左侧会话栏最上方同时列出这些会话，点击即可打开并滚动定位；按住 Ctrl 点击聊天里的本地文件/文件夹链接会在 Windows 资源管理器中打开；`/btw` 用来侧问或临时聊天。
+
+中文说明见下方 [中文](#中文)。
+
+## English
+
+- **Chime** — when a conversation turn ends with `completed` or `error`, or when an agent starts waiting for you (`approval/asked`, or an `ask_user_question` tool call), the plugin plays a bundled 0.55 s chime (`chime.wav`) once. Cancelled, blocked, or interrupted turns stay silent; so do subagent, side and delegated sessions.
+- **Attention tray** — the client half registers one overlay in the `shell.overlay` slot: a tray anchored to the top of the sidebar's workspace list area. Conversations waiting for your answer come first (amber 待回答 dot), then the main conversations whose latest completed turn is still unread (the same shared status the sidebar row badge uses — a conversation you are looking at never appears), newest first, with 完成 / 失败 state dots. Subagent and side sessions are never listed (they are not sidebar rows either). Clicking an entry opens the conversation in the main view and scrolls the sidebar to its row; opening the row clears the unread state and the entry leaves. `全部已读` and the per-entry `×` mark read without opening (a waiting entry has no `×` — answering it clears the entry).
+- **Taskbar badge** — the host half mirrors the number of conversations that need you onto the DeepSeek Harness taskbar button with an `ITaskbarList3` overlay icon (no UI dependency): a red circle with the count, `9+` beyond 9. Conversations waiting for your answer (an open approval prompt or `ask_user_question`, tracked from the same `session/event` stream that rings the chime) count too, so the badge also lights up while a turn is still running but blocked on you; the tooltip says how many are waiting. It re-checks once a second from the host's session status records and clears the overlay once nothing is unread or waiting.
+- **Ctrl+Click opens Explorer** — in the chat, Ctrl+Click on a local file or folder link (the markdown `file://` links and inline file mentions) skips the right-hand preview and hands the path to Windows Explorer through the host's `desktopFiles` Remote: a folder link opens that folder, a file link opens its containing folder with the file selected. Plain click keeps the normal preview. A path is treated as a folder when its last segment has no extension (the link carries no type information); other platforms and relative paths are left untouched.
+- **/btw side questions and temporary chat** — integrated from `iluluyu-dsh-btw` v0.1.3: `/btw` asks a side question without interrupting the main conversation (a small question panel above the composer, a sidebar, or a floating/fullscreen window; context can be none / recent / on-demand / all, on-demand retrieval shows expandable citations and a read-only `btw_read_context` tool that pulls neighbouring messages), and the temporary chat opens an exclusive session whose temporary records are cleaned up on exit. Its settings sit in their own group inside this plugin's configuration in Plugin Manager.
+- **Windows only** — playback starts a hidden Windows PowerShell that plays the WAV with `System.Media.SoundPlayer`, and the taskbar badge uses the Windows shell's taskbar API. On other platforms the plugin loads but stays inert. If `chime.wav` is missing it falls back to the stock `Windows Notify.wav`, then to `SystemSounds.Asterisk`.
+- **No dependencies, no build step** — `package.json` declares `dsh.bundle` (a `cordis.patch.yml` that mounts the plugin) and `dsh.client` for the web bundle; the host half is `index.js` and the client half is `client.js` (plain `window.__ModuleLoader__.load` with React taken from the page's module table).
+- **How it listens** — `ctx.on('session/event', …)`: it reacts to `turn/end` events whose reason is `completed` or `error`, to `approval/asked` (until the matching `approval/decided`), and to `tool/call` events naming `ask_user_question` (until the matching `tool/result` or the end of the turn); it ignores sessions that are subagents or side sessions (`origin`) or delegated (`delegationDepth > 0`).
+- **Diagnostics** — each load, event, playback and badge update appends a line to `%TEMP%\dsh-better-experience.log`.
+- **Turning it off** — disable *Better Experience* in the plugin manager.
+
+### Install
+
+- **From the plugin market** (dsh-market): **Plugins → Plugin Market**, search `better experience`, then install.
+- **From GitHub**:
+
+  ```sh
+  dsh plugin --profile <profile> add github:yywlp/dsh-plugin-better-experience
+  ```
+
+Then restart the host (or reload the profile) so the bundle is mounted.
+
+### Changelog
+
+- **3.0.0** — integrated `iluluyu-dsh-btw` v0.1.3 (`/btw` side questions and temporary chat): the web bundle entry now lazy-loads sibling `client.*.js` chunks (`client.btw.js`, `client.controllers.js`, `client.geometry.js`, `client.messages.js`, `client.settings.js`, `client.views.js`) and the host half includes the `btw/` modules; the plugin now depends on `@deepseek-ai/schemastery ^3.20.0` for its config schema; display name shortened to *Better Experience* / 「更好的体验」, and the package / GitHub repo renamed from `dsh-plugin-better-conversation-experience` to `dsh-plugin-better-experience` (plugin id `better-experience`, diagnostics log `%TEMP%\dsh-better-experience.log`).
+- **2.1.0** — Ctrl+Click on a local file or folder link in the chat now opens it in Windows Explorer (via the `desktopFiles.open` Remote) instead of the right-hand preview: folders open directly, files are revealed with the file selected; plain click is unchanged.
+- **2.0.0** — renamed from `dsh-plugin-turn-chime` to `dsh-plugin-better-conversation-experience` (display name *Better Conversation Experience* / 「更好的对话体验」). The plugin id is now `better-experience`, the diagnostics log is `%TEMP%\dsh-better-experience.log`. The web bundle's module id is now the package name (`dsh-plugin-better-experience`; it used to be the local `@local/turn-chime` id), so the sidebar tray loads for installs from the plugin market, not only for the local link.
+- **1.5.1** — the taskbar badge no longer counts subagent/side sessions (for example Mnemon review runs) that the sidebar does not show; the count matches the tray.
+- **1.5.0** — the taskbar badge now also counts conversations waiting for your answer (an open approval prompt or `ask_user_question`), not only unread finished ones; the badge tooltip says how many are waiting.
+- **1.4.1** — the tray no longer lists subagent/side sessions (such as Mnemon review runs); only sidebar conversations appear.
+- **1.4.0** — conversations waiting for an answer (an approval prompt or an `ask_user_question` tool call) now ring the chime and are pinned at the top of the tray, above the finished ones.
+- **1.3.0** — the unread count moved from the conversation header to the Windows taskbar button (overlay icon on the DeepSeek Harness taskbar entry, managed by the host half); the header badge was removed.
+- **1.2.0** — new unread-count badge in the conversation header's right-hand utilities (click to open the newest finished conversation).
+- **1.1.0** — chime now also fires when a turn ends with an execution error; new client half adds the finished-conversation tray at the top of the sidebar workspace list (click to open + scroll to the row, mark read).
+- **1.0.0** — first public release.
+
+### License
+
+MIT — see [LICENSE](LICENSE).
+
+## 中文
+
+- **提示音**：主对话回合以 `completed` 或 `error` 结束，或代理开始等你回答（`approval/asked`，或 `ask_user_question` 工具调用）时，播放一声 0.55 秒的提示音（随包附带的 `chime.wav`）。被取消、被阻断或中断的回合不响；子代理（`origin`）、旁支会话和委派（`delegationDepth > 0`）的会话也不响。
+- **关注托盘**：客户端半在 `shell.overlay` 槽位注册一个覆盖层，贴在侧边栏工作区列表区域的顶端。正在等你回答的会话排在最前（琥珀色 待回答 圆点），然后是「最新完成的回合还没看过」的主对话（用的就是侧边栏行上未读标记的同一份共享状态，正在看的会话不会出现），按更新时间从新到旧排列，带 完成 / 失败 状态点。子代理和旁支会话不会进托盘（它们本来也不是侧边栏里的行）。点一下条目会在主视图打开该会话，并把侧边栏滚动定位到它那一行；打开后未读状态清掉，条目自动离开列表。`全部已读` 和条目上的 `×` 可以直接标记已读而不打开（待回答的条目没有 `×`，回答后自动消失）。
+- **任务栏徽标**：宿主半把「需要你处理的对话数」投到 Windows 任务栏的 DeepSeek Harness 按钮上（`ITaskbarList3` 覆盖图标，不依赖界面）：红色圆底加数字，超过 9 显示 `9+`。等你回答的对话（审批提示或 `ask_user_question` 还开着，和响铃用同一路 `session/event` 事件追踪）和未读的已完成对话都算在内，所以回合还在跑但卡在等你回答时徽标也会亮起；鼠标悬停的提示文字会说明有几个在等你回答。宿主每秒重查一次会话状态记录，全部读完、没有待回答后自动清除覆盖图标。
+- **Ctrl+单击打开资源管理器**：在聊天里按住 Ctrl 单击本地文件或文件夹链接（Markdown 的 `file://` 链接与行内文件提及），不再打开右侧预览，而是通过宿主的 `desktopFiles` Remote 交给 Windows 资源管理器：文件夹链接直接打开该文件夹，文件链接打开所在文件夹并选中该文件。普通单击仍走原来的右侧预览。链接本身不带类型信息，最后一段名称没有扩展名时按文件夹处理；相对路径不拦截。
+- **/btw 侧问与临时聊天**：集成自 `iluluyu-dsh-btw` v0.1.3 的完整功能——在输入框用 `/btw` 问一个不打断主对话的问题（输入框上方的提问面板、右侧栏或浮动小窗 / 全屏；上下文可选无 / 最近 / 按需 / 全部，按需检索带引用，并可用只读工具 `btw_read_context` 补读相邻消息），临时聊天则开一个独占会话，退出后清理临时记录。相关设置在插件管理里本插件的配置里单独成组。
+- **仅 Windows**：播放时启动一个隐藏的 Windows PowerShell，用 `System.Media.SoundPlayer` 播放 WAV；任务栏徽标用 Windows 任务栏接口。其他平台上插件能装但不发声。`chime.wav` 缺失时回退到系统自带的 `Windows Notify.wav`，再回退到 `SystemSounds.Asterisk`。
+- **零依赖、无构建步骤**：`package.json` 里用 `dsh.bundle` 指向 `cordis.patch.yml` 挂载插件，用 `dsh.client` 声明网页端半包；宿主半是 `index.js`，客户端半是 `client.js`（直接用 `window.__ModuleLoader__.load` 注册，React 从页面的模块表里取）。
+- **工作方式**：宿主半边订阅 `ctx.on('session/event', …)`，响应 `turn/end` 里 reason 为 `completed` 或 `error` 的事件、`approval/asked`（到对应的 `approval/decided` 为止），以及 `name` 为 `ask_user_question` 的 `tool/call` 事件（到对应的 `tool/result` 或回合结束为止）；并跳过 `origin` 为 `subagent` / `side` 以及 `delegationDepth > 0` 的会话。
+- **诊断日志**：每次加载、事件、播放和徽标更新都会往 `%TEMP%\dsh-better-experience.log` 追加一行。
+- **关闭方式**：在插件管理里停用「更好的体验」即可。
+
+### 安装
+
+- **插件市场（dsh-market）**：打开 **Plugins → Plugin Market**，搜索 `better conversation experience`，一键安装。
+- **从 GitHub 安装**：
+
+  ```sh
+  dsh plugin --profile <profile> add github:yywlp/dsh-plugin-better-experience
+  ```
+
+装完后重启宿主（或重载 profile）让 bundle 挂载。
+
+### 更新记录
+
+- **3.0.0** — 集成 `iluluyu-dsh-btw` v0.1.3（`/btw` 侧问与临时聊天）：网页端入口按需懒加载同级 `client.*.js` chunk（`client.btw.js`、`client.controllers.js`、`client.geometry.js`、`client.messages.js`、`client.settings.js`、`client.views.js`），宿主端并入 `btw/` 模块；配置 schema 依赖 `@deepseek-ai/schemastery ^3.20.0`；显示名简化为「更好的体验」/ *Better Experience*；包名与 GitHub 仓库从 `dsh-plugin-better-conversation-experience` 更名为 `dsh-plugin-better-experience`（插件 id 改为 `better-experience`，诊断日志改为 `%TEMP%\dsh-better-experience.log`）。
+- **2.1.0** — 聊天里 Ctrl+单击本地文件 / 文件夹链接改为在 Windows 资源管理器打开（走 `desktopFiles.open` Remote），不再进右侧预览：文件夹直接打开，文件打开所在文件夹并选中；普通单击不变。
+- **2.0.0** — 从 `dsh-plugin-turn-chime` 更名为 `dsh-plugin-better-conversation-experience`（显示名「更好的对话体验」/ *Better Conversation Experience*）；插件 id 改为 `better-experience`，诊断日志改为 `%TEMP%\dsh-better-experience.log`。同时修了客户端半的模块 id：之前仍是本地的 `@local/turn-chime`，现在改为包名 `dsh-plugin-better-experience`，所以从插件市场装的人侧边栏托盘也能正常加载。
+- **1.5.1** — 任务栏徽标不再把侧边栏看不到的子代理 / 旁支会话（比如 Mnemon 的 review 运行）算进去，数量与托盘一致。
+- **1.5.0** — 任务栏徽标把「等你回答」的对话也算进去（审批提示或 `ask_user_question` 还开着），不再只算未读的完成对话；徽标提示文字会写明有几个在等你回答。
+- **1.4.1** — 托盘不再列出子代理 / 旁支会话（比如 Mnemon 的 review 运行），只显示侧边栏里的对话。
+- **1.4.0** — 等你回答的会话（审批提示或 `ask_user_question` 工具调用）也会响提示音，并置顶在托盘最上方（在已完成条目之上）。
+- **1.3.0** — 未读数量从会话头部移到 Windows 任务栏按钮上（宿主半用覆盖图标实现），移除了头部徽标。
+- **1.2.0** — 新增会话头部右侧的未读数量徽标（点击打开最新的已完成对话）。
+- **1.1.0** — 回合出错结束时也会响；新增客户端半包：侧边栏工作区列表顶端的「已完成」托盘（点击打开并滚动定位到该行、可标记已读）。
+- **1.0.0** — 首次公开发布。
+
+### 许可
+
+MIT，见 [LICENSE](LICENSE)。

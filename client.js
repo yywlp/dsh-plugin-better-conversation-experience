@@ -1,5 +1,5 @@
 /**
- * Client half of the better-conversation-experience bundle.
+ * Client half of the better-experience bundle.
  *
  * A small tray pinned to the top of the sidebar's workspace list. It lists the
  * main conversations that need the user: those waiting for an answer (a
@@ -10,7 +10,7 @@
  * already looking at never shows up here.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-plugin-better-conversation-experience',
+  id: 'dsh-plugin-better-experience',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -241,7 +241,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', {
-        'data-better-conversation-experience-tray': '',
+        'data-better-experience-tray': '',
         style: {
           position: 'fixed',
           left: box.left + 8,
@@ -308,9 +308,21 @@ window.__ModuleLoader__.load({
         };
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
-          id: 'better-conversation-experience-finished',
+          id: 'better-experience-finished',
           order: 30,
         }, FinishedTray));
+
+        // /btw side questions and temporary chat, integrated from iluluyu-dsh-btw.
+        // The btw entry is shipped as a sibling chunk of this bundle and runs on
+        // this same plugin context, so its cleanup follows this plugin's lifetime.
+        if (typeof require === 'function' && typeof require.async === 'function') {
+          Promise.resolve().then(() => require.async('./client.btw.js')).then((mod) => {
+            const target = mod && typeof mod.apply === 'function' ? mod : (mod && mod.default);
+            if (target && typeof target.apply === 'function') target.apply(ctx);
+          }).catch((error) => {
+            if (typeof console !== 'undefined' && console.error) console.error('[better-experience] /btw chunk failed to load', error);
+          });
+        }
 
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
           const onExplorerClick = (event) => {

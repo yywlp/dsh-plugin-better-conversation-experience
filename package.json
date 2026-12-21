@@ -1,17 +1,17 @@
 {
-  "name": "dsh-plugin-better-conversation-experience",
-  "version": "2.1.0",
-  "description": "Plays a short chime when a main DeepSeek Harness conversation turn finishes (or fails) or when an agent is waiting for your answer, pins those conversations to the top of the sidebar, and shows how many conversations need you (waiting or unread) on the DeepSeek Harness taskbar button (Windows), and opens local file or folder links in Windows Explorer on Ctrl+Click.",
+  "name": "dsh-plugin-better-experience",
+  "version": "3.0.0",
+  "description": "Better Experience (更好的体验) for DeepSeek Harness: chime, sidebar attention tray and Windows taskbar badge for finished / failed / waiting conversations; Ctrl+Click opens local file and folder links in Explorer; /btw side questions and temporary chat.",
   "type": "module",
   "license": "MIT",
   "author": "yywlp",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yywlp/dsh-plugin-better-conversation-experience.git"
+    "url": "git+https://github.com/yywlp/dsh-plugin-better-experience.git"
   },
-  "homepage": "https://github.com/yywlp/dsh-plugin-better-conversation-experience#readme",
+  "homepage": "https://github.com/yywlp/dsh-plugin-better-experience#readme",
   "bugs": {
-    "url": "https://github.com/yywlp/dsh-plugin-better-conversation-experience/issues"
+    "url": "https://github.com/yywlp/dsh-plugin-better-experience/issues"
   },
   "keywords": [
     "dsh",
@@ -23,7 +23,10 @@
     "turn-end",
     "attention",
     "unread",
-    "taskbar"
+    "taskbar",
+    "btw",
+    "side-question",
+    "temporary-chat"
   ],
   "exports": {
     ".": "./index.js",
@@ -34,11 +37,19 @@
   "files": [
     "index.js",
     "client.js",
+    "client.btw.js",
+    "client.controllers.js",
+    "client.geometry.js",
+    "client.messages.js",
+    "client.settings.js",
+    "client.views.js",
+    "btw/*.js",
     "chime.wav",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
@@ -52,8 +63,13 @@
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-session-status",
-        "@deepseek-ai/dsh-client-ui-workspace"
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-runtime",
+        "@deepseek-ai/dsh-client-ui-layout"
       ]
     }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0"
   }
 }
