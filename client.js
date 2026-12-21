@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-plugin-better-experience',
   factory(require) {
     const React = require('react');
+    const ReactDOM = require('react-dom');
     const h = React.createElement;
     const { useEffect, useMemo, useState } = React;
 
@@ -30,34 +31,57 @@ window.__ModuleLoader__.load({
       return snapshot;
     }
 
-    function sameBox(left, right) {
-      return left !== null && right !== null
-        && left.left === right.left && left.top === right.top
-        && left.width === right.width && left.height === right.height;
+    const TRAY_HOST_ATTR = 'data-better-experience-tray-host';
+    let trayHost = null;
+
+    /**
+     * Put the tray host as the first child of the sidebar's own scroll area so
+     * the tray sits in flow (sticky at the top) and pushes the workspace rows
+     * down instead of floating over them. Returns null while the sidebar list
+     * is collapsed or hidden.
+     */
+    function attachTrayHost() {
+      const area = document.querySelector('[data-sidebar-list-area]');
+      if (!area) return null;
+      const rect = area.getBoundingClientRect();
+      const visible = rect.width >= 140 && rect.height >= 80 && rect.right > 0 && rect.bottom > 0;
+      if (!visible) return null;
+      if (!trayHost) {
+        trayHost = document.createElement('div');
+        trayHost.setAttribute(TRAY_HOST_ATTR, '');
+        trayHost.style.position = 'sticky';
+        trayHost.style.top = '0px';
+        trayHost.style.zIndex = '12';
+        trayHost.style.display = 'block';
+      }
+      if (area.firstChild !== trayHost) area.insertBefore(trayHost, area.firstChild);
+      return trayHost;
     }
 
-    /** Viewport box of the sidebar list area, or null when the list is not showing. */
-    function useAnchorBox(active) {
-      const [box, setBox] = useState(null);
+    function detachTrayHost() {
+      const stale = trayHost || document.querySelector(`[${TRAY_HOST_ATTR}]`);
+      if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+    }
+
+    /** The live tray host element (in the sidebar list) while the tray should show. */
+    function useTrayHost(active) {
+      const [host, setHost] = useState(null);
       useEffect(() => {
-        if (!active) { setBox(null); return undefined; }
-        const measure = () => {
-          const el = document.querySelector('[data-sidebar-list-area]');
-          if (!el) { setBox(null); return; }
-          const rect = el.getBoundingClientRect();
-          const visible = rect.width >= 140 && rect.height >= 80 && rect.right > 0 && rect.bottom > 0;
-          const next = visible ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
-          setBox(prev => (sameBox(prev, next) ? prev : next));
+        if (!active) { setHost(null); return undefined; }
+        const sync = () => {
+          const el = attachTrayHost();
+          setHost(prev => (prev === el ? prev : el));
         };
-        measure();
-        const timer = window.setInterval(measure, 400);
-        window.addEventListener('resize', measure);
+        sync();
+        const timer = window.setInterval(sync, 400);
+        window.addEventListener('resize', sync);
         return () => {
           window.clearInterval(timer);
-          window.removeEventListener('resize', measure);
+          window.removeEventListener('resize', sync);
+          detachTrayHost();
         };
       }, [active]);
-      return box;
+      return host;
     }
 
     function rowElement(sessionId) {
@@ -187,8 +211,8 @@ window.__ModuleLoader__.load({
 
       const items = useMemo(() => attentionItems(statuses, sessions), [statuses, sessions]);
 
-      const box = useAnchorBox(items.length > 0);
-      if (items.length === 0 || box === null) return null;
+      const host = useTrayHost(items.length > 0);
+      if (items.length === 0 || host === null) return null;
 
       const open = (id) => {
         api.openSession(id);
@@ -240,29 +264,27 @@ window.__ModuleLoader__.load({
         }));
       }
 
-      return h('div', {
+      const tray = h('div', {
         'data-better-experience-tray': '',
         style: {
-          position: 'fixed',
-          left: box.left + 8,
-          top: box.top + 2,
-          width: Math.max(150, box.width - 16),
-          maxHeight: Math.max(120, Math.min(340, box.height - 8)),
+          position: 'relative',
+          margin: '6px 8px 4px',
+          maxHeight: 320,
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
           gap: 1,
           padding: 5,
           overflowY: 'auto',
-          zIndex: 15,
           borderRadius: 12,
           border: '1px solid var(--dsw-alias-border-l3, rgba(128, 128, 128, 0.30))',
           background: 'var(--dsw-alias-bg-layer-2, #2a2a2a)',
-          boxShadow: '0 10px 30px rgba(0, 0, 0, 0.28)',
+          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.22)',
           color: 'var(--dsw-alias-label-primary, #e9e9e9)',
           pointerEvents: 'auto',
         },
       }, children);
+      return typeof ReactDOM.createPortal === 'function' ? ReactDOM.createPortal(tray, host) : null;
     }
 
     // Ctrl+Click on a local file/folder link opens Windows Explorer instead of the preview panel.

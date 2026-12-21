@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-better-experience",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Better Experience (更好的体验) for DeepSeek Harness: chime, sidebar attention tray and Windows taskbar badge for finished / failed / waiting conversations; Ctrl+Click opens local file and folder links in Explorer; /btw side questions and temporary chat.",
   "type": "module",
   "license": "MIT",

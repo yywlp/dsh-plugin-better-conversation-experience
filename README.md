@@ -34,6 +34,7 @@ Then restart the host (or reload the profile) so the bundle is mounted.
 
 ### Changelog
 
+- **3.0.2** — the attention tray now sits inside the sidebar workspace list as a sticky block at the top, pushing the conversations below it down instead of floating over (covering) them.
 - **3.0.1** — fixed Ctrl+Click on local file / folder links doing nothing: the desktop bridge is a cordis namespace service (`remote.desktopFiles`), so the client now resolves it with `ctx.get('remote.desktopFiles')` instead of reading `desktopFiles` off the plain `remote` service.
 - **3.0.0** — integrated `iluluyu-dsh-btw` v0.1.3 (`/btw` side questions and temporary chat): the web bundle entry now lazy-loads sibling `client.*.js` chunks (`client.btw.js`, `client.controllers.js`, `client.geometry.js`, `client.messages.js`, `client.settings.js`, `client.views.js`) and the host half includes the `btw/` modules; the plugin now depends on `@deepseek-ai/schemastery ^3.20.0` for its config schema; display name shortened to *Better Experience* / 「更好的体验」, and the package / GitHub repo renamed from `dsh-plugin-better-conversation-experience` to `dsh-plugin-better-experience` (plugin id `better-experience`, diagnostics log `%TEMP%\dsh-better-experience.log`).
 - **2.1.0** — Ctrl+Click on a local file or folder link in the chat now opens it in Windows Explorer (via the `desktopFiles.open` Remote) instead of the right-hand preview: folders open directly, files are revealed with the file selected; plain click is unchanged.
@@ -77,6 +78,7 @@ MIT — see [LICENSE](LICENSE).
 
 ### 更新记录
 
+- **3.0.2** — 「已完成 / 待回答」托盘改为侧边栏工作区列表内最顶部的吸附块（随列表滚动吸顶），其他会话被自动往下推，不再悬浮遮挡最上面的会话。
 - **3.0.1** — 修复 Ctrl+单击本地文件 / 文件夹链接没有反应：`desktopFiles` 是 cordis 的命名空间服务（`remote.desktopFiles`），客户端改用 `ctx.get('remote.desktopFiles')` 获取，不再从普通的 `remote` 服务对象上读取 `desktopFiles`。
 - **3.0.0** — 集成 `iluluyu-dsh-btw` v0.1.3（`/btw` 侧问与临时聊天）：网页端入口按需懒加载同级 `client.*.js` chunk（`client.btw.js`、`client.controllers.js`、`client.geometry.js`、`client.messages.js`、`client.settings.js`、`client.views.js`），宿主端并入 `btw/` 模块；配置 schema 依赖 `@deepseek-ai/schemastery ^3.20.0`；显示名简化为「更好的体验」/ *Better Experience*；包名与 GitHub 仓库从 `dsh-plugin-better-conversation-experience` 更名为 `dsh-plugin-better-experience`（插件 id 改为 `better-experience`，诊断日志改为 `%TEMP%\dsh-better-experience.log`）。
 - **2.1.0** — 聊天里 Ctrl+单击本地文件 / 文件夹链接改为在 Windows 资源管理器打开（走 `desktopFiles.open` Remote），不再进右侧预览：文件夹直接打开，文件打开所在文件夹并选中；普通单击不变。
