@@ -65,7 +65,7 @@ MIT — see [LICENSE](LICENSE).
 
 ### 安装
 
-- **插件市场（dsh-market）**：打开 **Plugins → Plugin Market**，搜索 `better conversation experience`，一键安装。
+- **插件市场（dsh-market）**：打开 **Plugins → Plugin Market**，搜索 `better experience`，一键安装。
 - **从 GitHub 安装**：
 
   ```sh
