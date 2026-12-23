@@ -104,7 +104,7 @@ window.__ModuleLoader__.load({
 					temp.patch({ ...savedGeometry(key), pinned: getWindowPinned(), geometryKey: key, phase: "configuring", error: null, messages: [], sessionId: null, cwd: cwd || null, seq: 0, originId: typeof originId === "string" ? originId : null, presentation, draft: "", selecting: false, selected: [], insertionError: "", insertionNotice: "", contextMode: originId ? p.tempContextMode : "none", modelChoice: modelValue(p.tempModelMode, p.tempProvider, p.tempModel), transcript: originSnapshot && originSnapshot.sessionId === originId ? originSnapshot.text : "" });
 				}
 
-				function beginTemp(text) {
+				function beginTemp(text, images = []) {
 					if (temp.state.phase !== "configuring" || isUnloading()) return;
 					// Match the host's simultaneous-child limit, reserving pending opens too.
 					if ([...controllers.values()].filter((c) => ["opening", "active", "closing", "error"].includes(c.store.state.phase)).length >= 16) {
@@ -136,7 +136,7 @@ window.__ModuleLoader__.load({
 					attempt.opened.then((r) => {
 						if (generation !== requestGeneration) return;
 						temp.patch({ phase: "active", sessionId: r.sessionId, cwd: r.cwd, busy: false, draft: temp.state.draft.trim() === text ? "" : temp.state.draft });
-						sendTemp(text);
+						sendTemp(text, Array.isArray(images) ? images : []);
 					}).catch((e) => { if (generation === requestGeneration) temp.patch({ phase: "configuring", insertionError: msg(e) }); });
 				}
 
@@ -193,7 +193,7 @@ window.__ModuleLoader__.load({
 					temp.patch({ messages });
 				}
 
-				function sendTemp(text) {
+				function sendTemp(text, images = []) {
 					const { phase, busy, sessionId, seq } = temp.state;
 					if (phase !== "active" || busy || sessionId === null) return;
 					const connection = openingAttempt?.connection;
@@ -215,7 +215,7 @@ window.__ModuleLoader__.load({
 						let fromSeq = seq, inFlight = null, settled = false;
 						const userIndex = temp.state.messages.length; // captured before insertion
 						temp.patch({ busy: true, contextSearching: false,
-							messages: temp.state.messages.concat([{ role: "user", text, ...(context ? { context: { excerpts: context.excerpts, limited: context.limited } } : {}) }]) });
+							messages: temp.state.messages.concat([{ role: "user", text, ...(images.length ? { imageCount: images.length } : {}), ...(context ? { context: { excerpts: context.excerpts, limited: context.limited } } : {}) }]) });
 						const poll = (final = false) => rpc("poll", { sessionId, fromSeq, fromReasoningSeq: reasoningSeq, includeLiveReasoning: true }, connection).then((r) => {
 							if (!current() || (settled && !final)) return;
 							if (!Number.isSafeInteger(r.lastSeq) || r.lastSeq < fromSeq) throw new Error("回复游标无效");
@@ -240,7 +240,7 @@ window.__ModuleLoader__.load({
 							inFlight = poll().catch(() => { /* final poll recovers transient failures */ }).finally(() => { inFlight = null; });
 						}, POLL_MS);
 						tempPollTimer = timer;
-						rpc("send", { sessionId, text, ...(context ? { context } : {}) }, connection).then(async (r) => {
+						rpc("send", { sessionId, text, ...(images.length ? { attachments: images } : {}), ...(context ? { context } : {}) }, connection).then(async (r) => {
 							settled = true;
 							clearInterval(timer);
 							// Fence the old reply before taking the final cut; never poll in parallel.

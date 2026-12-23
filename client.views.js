@@ -649,7 +649,7 @@ window.__ModuleLoader__.load({
 				const patch = (fields) => controller?.store.patch(fields);
 				const { beginTemp, sendTemp, closeTemp, insertSelected, toggleMessage } = controller;
 				const draft = s.draft, setDraft = (value) => patch({ draft: value });
-				const bodyRef = useRef(null), transcriptRef = useRef(null), followRef = useRef(null), taRef = useRef(null), rowRef = useRef(null), composing = useRef(false), modalRef = useRef(null), drag = useRef(null), resizing = useRef(null);
+				const bodyRef = useRef(null), transcriptRef = useRef(null), followRef = useRef(null), taRef = useRef(null), fileInputRef = useRef(null), rowRef = useRef(null), composing = useRef(false), modalRef = useRef(null), drag = useRef(null), resizing = useRef(null);
 				useLayoutEffect(() => {
 					const panel = modalRef.current, id = s.originId;
 					if (!inline || !alignSourceComposer || !panel || !id || typeof ResizeObserver !== "function") return;
@@ -708,6 +708,8 @@ window.__ModuleLoader__.load({
 				const dividerDrag = useRef(null);
 				const minEditor = 24, maxEditor = Math.max(minEditor, Math.min(224, (dock ? dockStyle.height : s.height) - 120));
 				const [editorHeight, setEditorHeight] = useState(null);
+				const [draftImages, setDraftImages] = useState([]);
+				const [imageDragOver, setImageDragOver] = useState(false);
 				const clampEditor = value => Math.round(Math.max(minEditor, Math.min(maxEditor, value)));
 				const currentEditorHeight = () => clampEditor(editorHeight ?? taRef.current?.getBoundingClientRect?.().height ?? minEditor);
 				const divider = small ? h("div", { className: "dsh-btw-composer-divider", role: "separator", tabIndex: 0, "aria-orientation": "horizontal",
@@ -791,11 +793,47 @@ window.__ModuleLoader__.load({
 					});
 				}, [controller?.id, s.phase, s.presentation, inline, standalone, dock]);
 				if (!controller || s.phase === "idle" || (dock ? s.presentation !== "dock" : standalone ? s.presentation !== "global" : inline ? s.presentation !== "sidebar" : s.presentation !== "overlay")) return null;
+				const readDraftImages = (files) => {
+					for (const file of Array.from(files || [])) {
+						if (!file || !/^image\/(png|jpeg|webp|gif)$/.test(file.type || "")) continue;
+						if (typeof FileReader !== "function") continue;
+						const reader = new FileReader();
+						reader.onload = () => {
+							const url = String(reader.result || "");
+							const comma = url.indexOf(",");
+							if (comma < 0) return;
+							setDraftImages((prev) => prev.length >= 8 ? prev : [...prev, { mediaType: file.type, data: url.slice(comma + 1), name: file.name || "image", preview: url }]);
+						};
+						reader.readAsDataURL(file);
+					}
+				};
+				const onPasteImages = (e) => {
+					const items = e.clipboardData?.items;
+					if (!items) return;
+					const files = [];
+					for (const item of items) if (item && item.kind === "file" && /^image\//.test(item.type || "")) { const file = item.getAsFile?.(); if (file) files.push(file); }
+					if (files.length) { e.preventDefault(); readDraftImages(files); }
+				};
+				const onChooseImages = (e) => {
+					readDraftImages(e.target?.files);
+					e.target.value = "";
+				};
+				const onDropImages = (e) => {
+					e.preventDefault(); setImageDragOver(false);
+					readDraftImages(e.dataTransfer?.files);
+				};
 				const submit = () => {
 					const text = draft.trim();
-					if (text === "" || controller.store.state.busy) return;
-					if (controller.store.state.phase === "configuring") beginTemp(text);
-					else if (controller.store.state.phase === "active") { setDraft(""); sendTemp(text); if (dock && hasReply) setEditorExpanded(false); }
+					const images = draftImages.map(({ mediaType, data, name }) => ({ type: "image", mediaType, data, name }));
+					if ((text === "" && images.length === 0) || controller.store.state.busy) return;
+					const askText = text || "请看图片。";
+					if (controller.store.state.phase === "configuring") {
+						if (controller.store.state.draft !== askText) setDraft(askText);
+						beginTemp(askText, images);
+						if (controller.store.state.phase === "opening") setDraftImages([]);
+					} else if (controller.store.state.phase === "active") {
+						setDraft(""); setDraftImages([]); sendTemp(askText, images); if (dock && hasReply) setEditorExpanded(false);
+					}
 				};
 				const onKey = (e) => {
 					if (e.key !== "Enter" || e.shiftKey) return;
@@ -818,7 +856,7 @@ window.__ModuleLoader__.load({
 				const contextPicker = s.originId ? h("label", null, choiceSelect({ label: dock ? "侧问上下文" : "临时聊天上下文", title: "按需引用只查找当前对话中与问题相关的内容", value: s.contextMode, disabled: s.phase !== "configuring", onChange: (value) => { if (controller.store.state.phase === "configuring") patch({ contextMode: value }); } }, CONTEXT_OPTIONS)) : null;
 				const voice = speechRemote && typeof MediaRecorder === "function" && typeof AudioContext === "function" && typeof OfflineAudioContext === "function" && navigator.mediaDevices?.getUserMedia
 					? h(VoiceInput, { remote: speechRemote, navigation: speechService.navigation, t: speechService.t, controller, editor: taRef, disabled: !["configuring", "active"].includes(s.phase) }) : null;
-				const sendButton = h("button", { type: "button", className: "dsh-btw-go", onMouseDown: e => e.preventDefault(), onClick: submit, disabled: s.busy || draft.trim() === "" || !["active", "configuring"].includes(s.phase), "aria-label": dock ? "提问" : "发送", "aria-busy": s.busy || undefined, title: "发送（Enter）" }, h("svg", { viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M8 13V3M3 8l5-5 5 5" })));
+				const sendButton = h("button", { type: "button", className: "dsh-btw-go", onMouseDown: e => e.preventDefault(), onClick: submit, disabled: s.busy || (draft.trim() === "" && draftImages.length === 0) || !["active", "configuring"].includes(s.phase), "aria-label": dock ? "提问" : "发送", "aria-busy": s.busy || undefined, title: "发送（Enter）" }, h("svg", { viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: "M8 13V3M3 8l5-5 5 5" })));
 				const renderFrame = (card) => dock ? card : h("div", { className: standalone ? "dsh-btw-standalone" : inline ? "dsh-btw-inline" : "dsh-btw-veil", style: { zIndex: !inline && !standalone ? ranked.indexOf(controller) + 1 : undefined }, "data-phase": s.phase, "data-chat-id": controller.id,
 					onPointerDownCapture: () => focusTemp(controller.id), onFocusCapture: () => focusTemp(controller.id) }, card);
 				return renderFrame(
@@ -863,10 +901,11 @@ window.__ModuleLoader__.load({
 						editorToggle && !editorExpanded ? editorToggle : null,
 						s.phase !== "error" && (!dock || editorExpanded) ? h("div", { className: "dsh-btw-mfoot", ref: dock ? rowRef : undefined },
 						divider, editorToggle,
-						h("div", { className: "dsh-btw-mcard" },
-							h("textarea", { className: "dsh-btw-mta", ref: taRef, value: draft, rows: 1, "aria-label": "BTW 输入框", "data-manual": small && editorHeight !== null || undefined,
+						h("div", { className: "dsh-btw-mcard", onDragEnter: (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) setImageDragOver(true); }, onDragOver: (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }, onDragLeave: (e) => { if (e.currentTarget === e.target) setImageDragOver(false); }, onDrop: onDropImages, style: imageDragOver ? { outline: "2px dashed var(--dsw-alias-state-business-primary, #6aa9ff)", outlineOffset: "-2px" } : undefined },
+							draftImages.length ? h("div", { className: "dsh-btw-imgrow", style: { display: "flex", flexWrap: "wrap", gap: "6px", padding: "8px 8px 0" } }, draftImages.map((img, i) => h("div", { key: i, style: { position: "relative", display: "inline-flex" } }, h("img", { src: img.preview, alt: img.name || "图片", style: { width: "46px", height: "46px", objectFit: "cover", borderRadius: "6px", border: "1px solid rgba(127,127,127,0.35)" } }), h("button", { type: "button", "aria-label": "移除图片", title: "移除图片", onClick: () => setDraftImages((prev) => prev.filter((_, j) => j !== i)), style: { position: "absolute", top: "-6px", right: "-6px", width: "16px", height: "16px", padding: 0, border: "none", borderRadius: "50%", background: "#444", color: "#fff", fontSize: "11px", lineHeight: "16px", cursor: "pointer" } }, "×")))) : null,
+							h("textarea", { className: "dsh-btw-mta", ref: taRef, value: draft, rows: 1, onPaste: onPasteImages, "aria-label": "BTW 输入框", "data-manual": small && editorHeight !== null || undefined,
 								style: small && editorHeight !== null ? { "--btw-composer-height": clampEditor(editorHeight) + "px", maxHeight: maxEditor } : undefined, disabled: !["active", "configuring"].includes(s.phase), placeholder: small ? "问点什么… Enter 发送，Shift+Enter 换行" : "问点什么…", onChange: (e) => setDraft(e.target.value), onKeyDown: onKey, onCompositionStart: () => { composing.current = true; }, onCompositionEnd: () => { setTimeout(() => { composing.current = false; }, 10); } }),
-							h("div", { className: "dsh-btw-tools" }, ...(inline ? [
+							h("div", { className: "dsh-btw-tools" }, h("input", { ref: fileInputRef, type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true, hidden: true, onChange: onChooseImages }), h("button", { type: "button", className: "dsh-btw-control", onClick: () => fileInputRef.current?.click?.(), disabled: !["active", "configuring"].includes(s.phase), title: "选择图片", "aria-label": "选择图片" }, "图片"), ...(inline ? [
 								h("div", { className: "dsh-btw-composer-leading" }, contextPicker),
 								h("div", { className: "dsh-btw-composer-trailing" }, modelPicker, reasoningPicker, voice, sendButton),
 							] : [contextPicker, modelPicker, reasoningPicker, voice, sendButton])))) : null,

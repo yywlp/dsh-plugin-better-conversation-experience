@@ -71,6 +71,7 @@ window.__ModuleLoader__.load({
 					priorBlocks.length ? priorBlocks : null,
 					canThink && thought ? thoughtRow("current-reasoning", thought, thinking, !!message.streaming, held || undefined) : null,
 					h("div", { className: user ? "dsh-btw-bubble" : "dsh-btw-prose" + (markdown ? "" : " dsh-btw-plain") },
+						user && message.imageCount ? h("div", { style: { fontSize: "12px", opacity: 0.7, marginBottom: "2px" } }, "附图片 ×" + message.imageCount) : null,
 						markdown ? h(SharedMarkdown, { text: message.text, streaming: !!message.streaming, labels: MARKDOWN_LABELS }) : message.text,
 						message.streaming && !markdown ? h("span", { className: "dsh-btw-caret", "aria-hidden": true }) : null),
 					user && message.context ? message.context.excerpts.length || reads.length

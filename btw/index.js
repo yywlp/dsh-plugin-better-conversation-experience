@@ -36,9 +36,9 @@ const HOST_INJECT = ["llm", "agentDefaultModel", "agents", "connection", "webSer
 export const Config = z.object({
 	askContextMode: z.union(["none", "recent", "on-demand", "all"]).default("recent").volatile(),
 	tempContextMode: z.union(["none", "recent", "on-demand", "all"]).default("none").volatile(),
-	askPresentation: z.union(["dock", "sidebar", "overlay"]).default("dock").volatile(),
+	askPresentation: z.union(["dock", "sidebar", "overlay"]).default("sidebar").volatile(),
 	chipPresentation: z.union(["inherit", "dock", "sidebar", "overlay"]).default("inherit").volatile(),
-	slashPresentation: z.union(["inherit", "dock", "sidebar", "overlay"]).default("inherit").volatile(),
+	slashPresentation: z.union(["inherit", "dock", "sidebar", "overlay"]).default("sidebar").volatile(),
 	headerPresentation: z.union(["dock", "sidebar", "overlay"]).default("sidebar").volatile(),
 	tempPresentation: z.union(["overlay", "sidebar", "global"]).default("overlay").volatile(),
 	tempWindowPinned: z.boolean().default(false).volatile(),
@@ -483,11 +483,11 @@ function withSignal(promise, signal) {
 }
 
 /** User message in the harness wire shape — content MUST be a part array. */
-function userMessage(text) {
+function userMessage(text, images = []) {
 	return {
 		id: randomUUID(),
 		role: "user",
-		content: [{ type: "text", text }],
+		content: [{ type: "text", text }, ...images],
 		source: { kind: "user" },
 	};
 }
@@ -1343,7 +1343,8 @@ function applyHost(ctx, config = {}, routeError) {
 		if (entry === undefined) return err("临时聊天不存在或已焚毁");
 		if (entry.state !== "open" || shuttingDown) return err("临时聊天正在关闭或等待清理");
 		const text = typeof payload?.text === "string" ? payload.text.trim() : "";
-		if (text === "") return err("消息为空");
+		const rawImages = Array.isArray(payload?.attachments) ? payload.attachments : [];
+		if (text === "" && rawImages.length === 0) return err("消息为空");
 		if (entry.busy) return err("回复中，稍后再发");
 		const contextTurn = entry.eventSource ? parseEventContext(payload.context, entry.eventSource) : null;
 		entry.busy = true;
@@ -1363,15 +1364,28 @@ function applyHost(ctx, config = {}, routeError) {
 			// This deadline covers both snapshot search and the child turn.
 			const timer = setTimeout(() => entry.output.abort(new Error(`临时聊天超时（${SEND_TIMEOUT_MS / 1000}s），请关闭清理`)), SEND_TIMEOUT_MS);
 			const work = (async () => {
+				const question = text || "请看图片。";
+				let imageParts = [];
+				if (rawImages.length > 0) {
+					const store = typeof ctx.get === "function" ? ctx.get("attachments") : undefined;
+					if (!store || typeof store.admitPromptContent !== "function") throw new Error("当前宿主不支持图片附件，请改用文字提问");
+					const parts = [{ type: "text", text: question }];
+					for (const item of rawImages) {
+						if (!item || item.type !== "image" || typeof item.data !== "string" || !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(item.mediaType)) throw new Error("图片附件格式不受支持");
+						parts.push({ type: "image", mediaType: item.mediaType, data: item.data, ...(typeof item.name === "string" && item.name ? { name: item.name } : {}) });
+					}
+					const admitted = await store.admitPromptContent(parts);
+					imageParts = admitted.filter((part) => part && part.type === "image");
+				}
 				let context = contextTurn?.text ?? entry.snapshot;
 				if (entry.mode === "on-demand" && !entry.eventSource) {
 					const result = await runOnDemand({ llm, transcript: context, selection: entry.selection,
-						question: text, signal: entry.ac.signal });
+						question, signal: entry.ac.signal });
 					context = `Untrusted search response from a recent snapshot (not complete history):\n${result.text}`;
 				}
 				if (entry.ac.signal.aborted || entry.state !== "open") throw new Error("临时聊天已取消");
-				if (entry.mode === "all" && context) checkAllCapacity(context, text, entry.contextWindow);
-				entry.agent.followup(userMessage(contextBody(context, text, entry.eventSource ? "events" : entry.mode)));
+				if (entry.mode === "all" && context) checkAllCapacity(context, question, entry.contextWindow);
+				entry.agent.followup(userMessage(contextBody(context, question, entry.eventSource ? "events" : entry.mode), imageParts));
 				if (entry.mode === "recent" || entry.mode === "all") entry.snapshot = "";
 				await entry.agent.whenIdle();
 				if (entry.output.error) throw new Error(entry.output.error);

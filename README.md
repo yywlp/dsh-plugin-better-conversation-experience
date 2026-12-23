@@ -34,6 +34,14 @@ Then restart the host (or reload the profile) so the bundle is mounted.
 
 ### Changelog
 
+- **3.0.6** — `/btw` 输入过程中不再提前抢占或打开侧问面板，只有按 Enter 提交完整命令后才创建右侧栏会话。
+
+- **3.0.5** — `/btw` 侧问入口默认改为右侧栏布局，行为接近 Antigravity，不再默认弹出浮动气泡。
+
+- **3.0.4** — 修复 `/btw` 图片发送对象缺少 `type: "image"` 导致宿主拒绝附件的问题。
+
+- **3.0.3** — `/btw` 侧问面板支持通过“图片”按钮选择多张 PNG/JPEG/WebP/GIF，也支持把图片拖入输入框。已有的剪贴板粘贴、缩略图预览、逐张移除和发送链路保持不变。
+
 - **3.0.2** — the attention tray now sits inside the sidebar workspace list as a sticky block at the top, pushing the conversations below it down instead of floating over (covering) them.
 - **3.0.1** — fixed Ctrl+Click on local file / folder links doing nothing: the desktop bridge is a cordis namespace service (`remote.desktopFiles`), so the client now resolves it with `ctx.get('remote.desktopFiles')` instead of reading `desktopFiles` off the plain `remote` service.
 - **3.0.0** — integrated `iluluyu-dsh-btw` v0.1.3 (`/btw` side questions and temporary chat): the web bundle entry now lazy-loads sibling `client.*.js` chunks (`client.btw.js`, `client.controllers.js`, `client.geometry.js`, `client.messages.js`, `client.settings.js`, `client.views.js`) and the host half includes the `btw/` modules; the plugin now depends on `@deepseek-ai/schemastery ^3.20.0` for its config schema; display name shortened to *Better Experience* / 「更好的体验」, and the package / GitHub repo renamed from `dsh-plugin-better-conversation-experience` to `dsh-plugin-better-experience` (plugin id `better-experience`, diagnostics log `%TEMP%\dsh-better-experience.log`).
@@ -77,6 +85,14 @@ MIT — see [LICENSE](LICENSE).
 装完后重启宿主（或重载 profile）让 bundle 挂载。
 
 ### 更新记录
+
+- **3.0.6** — `/btw` 输入过程中不再提前抢占或打开侧问面板，只有按 Enter 提交完整命令后才创建右侧栏会话。
+
+- **3.0.5** — `/btw` 侧问入口默认改为右侧栏布局，行为接近 Antigravity，不再默认弹出浮动气泡。
+
+- **3.0.4** — 修复 `/btw` 图片发送对象缺少 `type: "image"`，导致宿主报“图片附件格式不受支持”的问题。
+
+- **3.0.3** — `/btw` 侧问面板新增“图片”文件选择和拖放入口，支持多张 PNG/JPEG/WebP/GIF；原有剪贴板粘贴、缩略图预览、逐张移除与发送链路保持不变。
 
 - **3.0.2** — 「已完成 / 待回答」托盘改为侧边栏工作区列表内最顶部的吸附块（随列表滚动吸顶），其他会话被自动往下推，不再悬浮遮挡最上面的会话。
 - **3.0.1** — 修复 Ctrl+单击本地文件 / 文件夹链接没有反应：`desktopFiles` 是 cordis 的命名空间服务（`remote.desktopFiles`），客户端改用 `ctx.get('remote.desktopFiles')` 获取，不再从普通的 `remote` 服务对象上读取 `desktopFiles`。

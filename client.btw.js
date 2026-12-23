@@ -153,7 +153,7 @@ window.__ModuleLoader__.load({
 
 		// Settings are projected from the official form scope; defaults preserve
 		// the pre-settings behaviour while the scope is loading or unavailable.
-		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, askPresentation: "dock", chipPresentation: "dock", slashPresentation: "dock", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
+		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
 		const prefs = createStore(DEFAULTS);
 		const catalog = createStore({ status: "loading", providers: [], error: "" });
 		let settingsScope = null, modelsTask = null;
@@ -230,6 +230,75 @@ window.__ModuleLoader__.load({
 			if (sourceId === undefined || dockIntent.state.sourceId === sourceId) dockIntent.patch({ requested: false, sourceId: null, draft: "" });
 			for (const [key, entry] of pendingEntries) if (entry.presentation === "dock" && (sourceId === undefined || entry.originId === sourceId)) pendingEntries.delete(key);
 			changedTemp();
+		}
+
+		// ── /btw as a first-class slash command (Antigravity style) ──────────
+		// Typing `/btw` + space turns into a command chip with an argument field;
+		// Enter sends the question straight into the 顺便问 panel. When an older
+		// host lacks commandUi/inputTriggers the draftText watcher below keeps
+		// the previous plain-text behaviour.
+		let slashCommandActive = false;
+		function btwCommandSource(sessionId) {
+			const source = originSnapshot;
+			if (source?.sessionId === sessionId && !source.removed) return { cwd: source.cwd, text: source.text || "" };
+			let cwd;
+			try {
+				const list = ctxRef.current?.get?.("sessions")?.list?.getSnapshot?.();
+				const row = list?.byId?.[sessionId];
+				if (row && typeof row.cwd === "string" && row.cwd) cwd = row.cwd;
+			} catch { /* sessions may be unavailable */ }
+			return { cwd, text: "" };
+		}
+		function btwClaim(session) {
+			const sessionId = session?.sessionId;
+			if (typeof sessionId !== "string" || !sessionId || !prefs.state.enableSlash) return undefined;
+			return {
+				name: "btw",
+				token: "/btw ",
+				hint: "要顺便问什么（可粘贴图片）",
+				attachments: true,
+				submit: async (args, actx, attachments) => {
+					const question = String(args ?? "").trim();
+					const images = [];
+					let unsupportedFile = false;
+					for (const item of Array.isArray(attachments) ? attachments : []) {
+						if (item && item.type === "image" && typeof item.data === "string" && /^image\/(png|jpeg|webp|gif)$/.test(String(item.mediaType))) {
+							images.push({ type: "image", mediaType: item.mediaType, data: item.data, ...(typeof item.name === "string" && item.name ? { name: item.name } : {}) });
+						} else if (item && item.type === "file") { unsupportedFile = true; }
+					}
+					if (unsupportedFile) return { kind: "error", text: "顺便问目前只支持图片附件，文件请用普通消息发送" };
+					if (!question && images.length === 0) return { kind: "error", text: "在 /btw 后面写上要问的内容，或直接粘贴图片" };
+					await loadUI();
+					if (unloading) return { kind: "error", text: "更好的体验已停用" };
+					if (!ui) return { kind: "error", text: "顺便问界面还没准备好，请稍后再试" };
+					const { cwd, text } = btwCommandSource(sessionId);
+					if (!cwd) return { kind: "error", text: "找不到这个会话的工作目录，未发送" };
+					const askText = question || "请看图片。";
+					const controller = openAsk(cwd, sessionId, "", text, prefs.state.slashPresentation);
+					if (!controller) return { kind: "error", text: "顺便问还在打开，请稍候再试" };
+					const state = controller.store.state;
+					if (state.phase === "configuring") {
+						if (!state.draft) controller.store.patch({ draft: askText });
+						controller.beginTemp(askText, images);
+						return { kind: "success" };
+					}
+					if (state.phase === "active") {
+						if (state.busy) return { kind: "error", text: "顺便问还在回答，等它结束再问吧" };
+						controller.sendTemp(askText, images);
+						return { kind: "success" };
+					}
+					return { kind: "error", text: "顺便问还在处理中，请稍候再试" };
+				},
+			};
+		}
+		function btwOpenPanel(session) {
+			const sessionId = session?.sessionId;
+			if (typeof sessionId !== "string" || !sessionId || !prefs.state.enableSlash) return;
+			void loadUI().then((ready) => {
+				if (!ready || unloading) return;
+				const { cwd, text } = btwCommandSource(sessionId);
+				if (cwd) openAsk(cwd, sessionId, "", text, prefs.state.slashPresentation);
+			});
 		}
 
 		/** Authorized, already-loaded completed source text for a child prefix. */
@@ -1439,6 +1508,7 @@ window.__ModuleLoader__.load({
 				if (handoff.opening) handoff.owner.draftCopied = true;
 			}, [handoff, props.sessionId, props.inputActions, input, lifecycle?.removed, ns.id]);
 			useEffect(() => {
+				if (slashCommandActive) return;
 				if (!p.enableSlash || handoff?.id === props.sessionId || typeof props.inputActions?.setDraft !== "function" || typeof draftText !== "string") return;
 				if (!draftText.startsWith("/btw")) { armed.current = true; return; }
 				if (!armed.current || !/^\/btw(\s|$)/.test(draftText)) return;
@@ -1849,6 +1919,32 @@ window.__ModuleLoader__.load({
 					const seat = scope.slots.inject("sidebar.right.pane.tab", () => scope.slots.register({ name: "sidebar.right.pane.tab", key: TAB_ID, inject: (sessionId) => ({ btwSessionId: sessionId }) }, BtwSidebarBody));
 					return () => { for (const dispose of watch) dispose?.(); closeHandler?.(); if (sidebar === right) { for (const controller of controllers.values()) { controller.cancelPresentation?.(); controller.stopFullscreenWatch?.(); } sidebar = null; } if (typeof seat === "function") seat(); else seat?.dispose?.(); if (typeof type === "function") type(); else type?.dispose?.(); };
 				})); } catch { /* sidebar is optional */ }
+				// /btw command: menu entry (commandUi) + space/enter claim (inputTriggers).
+				try {
+					fibers.push(ctx.inject(["commandUi"], (scope) => scope.commandUi.register({
+						name: "btw",
+						label: () => "顺便问",
+						description: () => "把问题交给顺便问临时对话，不写入主对话上下文，也不打断主对话",
+						available: () => prefs.state.enableSlash,
+						ui: { kind: "action", run: (session) => { btwOpenPanel(session); } },
+					})));
+				} catch { /* older hosts: plain-text /btw watcher remains */ }
+				try {
+					fibers.push(ctx.inject(["inputTriggers"], (scope) => {
+						const dispose = scope.inputTriggers.registerSource({
+							trigger: "/",
+							name: "btw",
+							showGroupTitle: false,
+							candidates: async () => [],
+							onPick: () => undefined,
+							// Do not claim the composer when `/btw` is typed. The panel
+							// must open only when the complete command is submitted.
+							matchEnter: async (session, line) => /^\/btw(?:\s+[\s\S]*)?$/.test(String(line ?? "").trim()) ? btwClaim(session) : undefined,
+						});
+						slashCommandActive = true;
+						return () => { slashCommandActive = false; dispose?.(); };
+					}));
+				} catch { /* older hosts: plain-text /btw watcher remains */ }
 			}
 			if (ctx.slots !== undefined) {
 				const renderSettings = (props) => props?.view === "summary" ? "侧问与临时聊天设置" : h(BtwSettingsGate);
