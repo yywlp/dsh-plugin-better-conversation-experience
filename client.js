@@ -42,9 +42,9 @@ window.__ModuleLoader__.load({
     const PROJECT_TINT_STYLE_ID = 'dsh-better-experience-project-tint-styles';
     const PROJECT_TINT_CSS = `
       html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"] {
-        --be-project-tint: var(--dsw-alias-state-business-primary, #4176e6);
-        background-color: color-mix(in srgb, var(--be-project-tint) 16%, transparent);
-        box-shadow: inset 3px 0 0 var(--be-project-tint), inset 0 0 0 1px color-mix(in srgb, var(--be-project-tint) 32%, transparent);
+        --be-project-tint: var(--dsw-alias-label-tertiary, #8c9199);
+        background-color: color-mix(in srgb, var(--be-project-tint) 14%, transparent);
+        box-shadow: inset 3px 0 0 var(--be-project-tint), inset 0 0 0 1px color-mix(in srgb, var(--be-project-tint) 28%, transparent);
         font-weight: 600;
       }
       html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"] > span:first-child,
@@ -53,7 +53,7 @@ window.__ModuleLoader__.load({
       }
       @media (hover: hover) {
         html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"]:hover {
-          background-color: color-mix(in srgb, var(--be-project-tint) 26%, transparent);
+          background-color: color-mix(in srgb, var(--be-project-tint) 24%, transparent);
         }
       }
     `;
