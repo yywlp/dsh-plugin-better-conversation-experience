@@ -192,6 +192,19 @@ function taskbarScript(count, description) {
 export function apply(ctx, config) {
   log(`apply() loaded, platform=${process.platform}, chime=${CHIME_FILE}`);
 
+  // Feature switches are volatile config fields: read the live value at use
+  // time (not the value captured at apply) so a settings toggle takes effect
+  // without reloading the plugin. Missing/unreadable -> default on.
+  const featureEnabled = (key) => {
+    try {
+      const value = config?.[key];
+      const live = value && typeof value.get === 'function' ? value.get() : value;
+      return live === undefined ? true : Boolean(live);
+    } catch {
+      return true;
+    }
+  };
+
   // Sessions the sidebar does not show as conversations (subagents, side chats).
   const hiddenSessions = new Set();
 
@@ -341,6 +354,13 @@ export function apply(ctx, config) {
     if (!IS_WINDOWS) return;
     // 定时器里未捕获的异常会直接打挂宿主进程，这里兜住。
     try {
+      if (!featureEnabled('enableBadge')) {
+        // Disabled: clear any overlay already painted, then keep it cleared.
+        badgeWanted = 0;
+        badgeDescription = '';
+        pumpTaskbar();
+        return;
+      }
       const waitingCount = waiting.size;
       const total = countAttention();
       badgeWanted = total;
@@ -368,6 +388,7 @@ export function apply(ctx, config) {
 
   let lastRang = 0;
   const ringOnce = (kind, sessionId) => {
+    if (!featureEnabled('enableChime')) return;
     const now = Date.now();
     if (now - lastRang < 1500) return;
     lastRang = now;

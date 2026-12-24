@@ -103,6 +103,12 @@ window.__ModuleLoader__.load({
 				const disabled = !snap || snap.status !== "ready" || snap.writable === false;
 				const saveBoth = (askKey, tempKey) => (value) => { if (!disabled) { saveSetting(askKey, value); saveSetting(tempKey, value); } };
 				return h("div", { className: "dsh-btw-settings" },
+					group("功能开关",
+						switchRow({ key: "enableChime", text: "提示音", checked: p.enableChime, disabled }),
+						switchRow({ key: "enableTray", text: "侧边完成会话置顶", checked: p.enableTray, disabled }),
+						switchRow({ key: "enableBadge", text: "任务栏徽标", checked: p.enableBadge, disabled }),
+						switchRow({ key: "enableCtrlExplorer", text: "Ctrl+点击打开资源管理器", checked: p.enableCtrlExplorer, disabled }),
+					),
 					group("默认",
 						switchRow({ key: "showGlobalTempEntry", text: "临时聊天", checked: p.showGlobalTempEntry, disabled }),
 						choiceRow({ text: "上下文", value: p.askContextMode, options: CONTEXT_OPTIONS, disabled, onChange: saveBoth("askContextMode", "tempContextMode") }),

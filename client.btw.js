@@ -153,7 +153,7 @@ window.__ModuleLoader__.load({
 
 		// Settings are projected from the official form scope; defaults preserve
 		// the pre-settings behaviour while the scope is loading or unavailable.
-		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
+		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, enableChime: true, enableTray: true, enableBadge: true, enableCtrlExplorer: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
 		const prefs = createStore(DEFAULTS);
 		const catalog = createStore({ status: "loading", providers: [], error: "" });
 		let settingsScope = null, modelsTask = null;
@@ -1947,7 +1947,7 @@ window.__ModuleLoader__.load({
 				} catch { /* older hosts: plain-text /btw watcher remains */ }
 			}
 			if (ctx.slots !== undefined) {
-				const renderSettings = (props) => props?.view === "summary" ? "侧问与临时聊天设置" : h(BtwSettingsGate);
+				const renderSettings = (props) => props?.view === "summary" ? "更好的体验设置" : h(BtwSettingsGate);
 								for (const bundleName of ["dsh-plugin-better-experience"]) {
 					fibers.push(ctx.slots.inject("plugins.bundle.config", () => ctx.slots.register({ name: "plugins.bundle.config", key: bundleName }, renderSettings)));
 					fibers.push(ctx.slots.inject("plugins.row.config", () => ctx.slots.register({ name: "plugins.row.config", key: bundleName + "#better-experience" }, renderSettings)));

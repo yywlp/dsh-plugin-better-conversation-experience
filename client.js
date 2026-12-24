@@ -34,6 +34,29 @@ window.__ModuleLoader__.load({
     const TRAY_HOST_ATTR = 'data-better-experience-tray-host';
     let trayHost = null;
 
+    // Live feature switches from this plugin's settings form. Defaults are
+    // all-on so the pre-settings behaviour is kept until the form loads.
+    let featureState = { enableTray: true, enableCtrlExplorer: true };
+    const featureListeners = new Set();
+    function updateFeatureState(next) {
+      if (next.enableTray === featureState.enableTray
+        && next.enableCtrlExplorer === featureState.enableCtrlExplorer) return;
+      featureState = next;
+      for (const listener of [...featureListeners]) {
+        try { listener(); } catch { /* a UI listener must not break settings */ }
+      }
+    }
+    function useFeatureState() {
+      const [state, setState] = useState(() => featureState);
+      useEffect(() => {
+        const sync = () => setState(featureState);
+        featureListeners.add(sync);
+        sync();
+        return () => { featureListeners.delete(sync); };
+      }, []);
+      return state;
+    }
+
     /**
      * Put the tray host as the first child of the sidebar's own scroll area so
      * the tray sits in flow (sticky at the top) and pushes the workspace rows
@@ -206,13 +229,18 @@ window.__ModuleLoader__.load({
     }
 
     function FinishedTray() {
+      const features = useFeatureState();
       const statuses = useSnapshot(api.status);
       const sessions = useSnapshot(api.sessions);
 
-      const items = useMemo(() => attentionItems(statuses, sessions), [statuses, sessions]);
+      const trayEnabled = features.enableTray;
+      const items = useMemo(
+        () => (trayEnabled ? attentionItems(statuses, sessions) : []),
+        [trayEnabled, statuses, sessions],
+      );
 
-      const host = useTrayHost(items.length > 0);
-      if (items.length === 0 || host === null) return null;
+      const host = useTrayHost(trayEnabled && items.length > 0);
+      if (!trayEnabled || items.length === 0 || host === null) return null;
 
       const open = (id) => {
         api.openSession(id);
@@ -347,6 +375,49 @@ window.__ModuleLoader__.load({
             }
           },
         };
+        // The same settings form scope the btw chunk uses; subscribe here so
+        // the tray and Ctrl+Click read the live values without a reload.
+        const bindFeatureSettings = (forms) => {
+          try {
+            const scope = forms && typeof forms.get === 'function' ? forms.get('better-experience') : null;
+            if (!scope) return undefined;
+            const project = () => {
+              let value = {};
+              try {
+                const snap = scope.getSnapshot?.();
+                if (snap?.status === 'ready' && snap.value && typeof snap.value === 'object') value = snap.value;
+              } catch { value = {}; }
+              updateFeatureState({
+                enableTray: typeof value.enableTray === 'boolean' ? value.enableTray : true,
+                enableCtrlExplorer: typeof value.enableCtrlExplorer === 'boolean' ? value.enableCtrlExplorer : true,
+              });
+            };
+            let unsubscribe;
+            try { unsubscribe = scope.subscribe?.(project); } catch { unsubscribe = undefined; }
+            project();
+            return () => {
+              try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* ignore */ }
+              updateFeatureState({ enableTray: true, enableCtrlExplorer: true });
+            };
+          } catch {
+            return undefined;
+          }
+        };
+        let featureSettingsFiber = null;
+        try {
+          if (typeof ctx.inject === 'function') featureSettingsFiber = ctx.inject(['configForms'], (scope) => bindFeatureSettings(scope.configForms));
+          else if (ctx.configForms) featureSettingsFiber = bindFeatureSettings(ctx.configForms);
+        } catch { /* settings are optional; defaults stay on */ }
+        ctx.effect(() => () => {
+          try {
+            const pending = typeof featureSettingsFiber?.dispose === 'function'
+              ? featureSettingsFiber.dispose()
+              : (typeof featureSettingsFiber === 'function' ? featureSettingsFiber() : undefined);
+            if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+          } catch { /* ignore */ }
+          featureSettingsFiber = null;
+          updateFeatureState({ enableTray: true, enableCtrlExplorer: true });
+        });
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
           id: 'better-experience-finished',
@@ -370,6 +441,7 @@ window.__ModuleLoader__.load({
             try { handleExplorerClick(event); } catch { /* never disturb the chat link itself */ }
           };
           const handleExplorerClick = (event) => {
+            if (!featureState.enableCtrlExplorer) return;
             if (!event || !event.ctrlKey || event.altKey || event.shiftKey) return;
             if (typeof event.button === 'number' && event.button !== 0) return;
             const target = event.target;
