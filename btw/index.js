@@ -54,12 +54,13 @@ export const Config = z.object({
 	showTempEntry: z.boolean().default(true).volatile(),
 	showGlobalTempEntry: z.boolean().default(true).volatile(),
 	// Base Better Experience feature switches (chime, sidebar completed-conversation pinning, taskbar
-	// badge, Ctrl+Click Explorer). All default on; the settings card edits
+	// badge, Ctrl+Click Explorer, per-session prompt editor). All default on; the settings card edits
 	// them live via the same form scope as the btw entries above.
 	enableChime: z.boolean().default(true).volatile(),
 	enableTray: z.boolean().default(true).volatile(),
 	enableBadge: z.boolean().default(true).volatile(),
 	enableCtrlExplorer: z.boolean().default(true).volatile(),
+	enableSessionPrompt: z.boolean().default(true).volatile(),
 });
 
 const SEND_TIMEOUT_MS = 120_000;

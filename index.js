@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as btw from './btw/index.js';
+import { applySessionPrompt } from './session-prompt.js';
 
 export const inject = btw.inject;
 export const Config = btw.Config;
@@ -451,4 +452,7 @@ export function apply(ctx, config) {
 
   // Side questions (/btw) and temporary chat, integrated from iluluyu-dsh-btw.
   btw.apply(ctx, config);
+
+  // Per-session prompt editor, integrated from @local/dsh-session-prompt 1.2.1.
+  applySessionPrompt(ctx, { isEnabled: () => featureEnabled('enableSessionPrompt') });
 }

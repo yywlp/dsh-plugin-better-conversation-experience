@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-better-experience",
-  "version": "3.1.0",
-  "description": "Better Experience (更好的体验) for DeepSeek Harness: chime, sidebar completed-conversation pinning and Windows taskbar badge for finished / failed / waiting conversations; per-feature switches; Ctrl+Click opens local file and folder links in Explorer; /btw side questions and temporary chat.",
+  "version": "3.2.0",
+  "description": "Better Experience (更好的体验) for DeepSeek Harness: chime, sidebar completed-conversation pinning and Windows taskbar badge for finished / failed / waiting conversations; per-feature switches; Ctrl+Click opens local file and folder links in Explorer; /btw side questions and temporary chat; per-session prompt editor beside the composer.",
   "type": "module",
   "license": "MIT",
   "author": "yywlp",
@@ -26,7 +26,10 @@
     "taskbar",
     "btw",
     "side-question",
-    "temporary-chat"
+    "temporary-chat",
+    "session-prompt",
+    "prompt-editor",
+    "system-prompt"
   ],
   "exports": {
     ".": "./index.js",
@@ -36,6 +39,7 @@
   },
   "files": [
     "index.js",
+    "session-prompt.js",
     "client.js",
     "client.btw.js",
     "client.controllers.js",

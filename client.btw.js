@@ -19,11 +19,11 @@
  * Keep these SHA-256 stamps current when changing a sibling so browsers cannot
  * reuse an immutable older chunk after a host restart. The test suite verifies
  * every stamp against the corresponding file.
- * client.controllers.js: c129bacf523f0882ea25cce36fda37fb594fd17d069ca7d6598f05311de7f205
- * client.geometry.js: fd530033d6912b1da98c008031b3d7f435869de658561a4dfcf89c21a2f9f43b
- * client.messages.js: a065422002f2aaeab8e066a6402285feba94b70a0683a9dd588202b762fbb4ff
- * client.settings.js: 9c380c78a6165f072b02597fb708ebff01a60a18e6b232b859bd5237e9be63af
- * client.views.js: 21f093a7050e538046ae145b2f337bac38ca4d70f8d095e73f6fdf42546a53dd
+ * client.controllers.js: 213758fb6377729e65a1d4a2d1039e6eb0daf04b409a88b0e2154b9a68f456dd
+ * client.geometry.js: 61cdc589ebdced5e5e64ae119593771921e17c719499fd518ce381179b7f27d7
+ * client.messages.js: 5f090a74b6e8bf1ca24120dd42f6ec87ca02ba857e0e0c7f939b2e102b89c268
+ * client.settings.js: 5e4088a8562ccc82c34f99c9a22b4e9618a863da945699574d481c01cea03a85
+ * client.views.js: 7967c9fd0139dfea4d2e31419b28c86333f9e5fcad0930871f51ade4c29e44dd
  */
 window.__ModuleLoader__.load({
 	id: "dsh-plugin-better-experience",
@@ -153,7 +153,7 @@ window.__ModuleLoader__.load({
 
 		// Settings are projected from the official form scope; defaults preserve
 		// the pre-settings behaviour while the scope is loading or unavailable.
-		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, enableChime: true, enableTray: true, enableBadge: true, enableCtrlExplorer: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
+		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, enableChime: true, enableTray: true, enableBadge: true, enableCtrlExplorer: true, enableSessionPrompt: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
 		const prefs = createStore(DEFAULTS);
 		const catalog = createStore({ status: "loading", providers: [], error: "" });
 		let settingsScope = null, modelsTask = null;

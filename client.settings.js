@@ -108,6 +108,7 @@ window.__ModuleLoader__.load({
 						switchRow({ key: "enableTray", text: "侧边完成会话置顶", checked: p.enableTray, disabled }),
 						switchRow({ key: "enableBadge", text: "任务栏徽标", checked: p.enableBadge, disabled }),
 						switchRow({ key: "enableCtrlExplorer", text: "Ctrl+点击打开资源管理器", checked: p.enableCtrlExplorer, disabled }),
+						switchRow({ key: "enableSessionPrompt", text: "会话提示词", checked: p.enableSessionPrompt, disabled }),
 					),
 					group("默认",
 						switchRow({ key: "showGlobalTempEntry", text: "临时聊天", checked: p.showGlobalTempEntry, disabled }),
