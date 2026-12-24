@@ -36,10 +36,37 @@ window.__ModuleLoader__.load({
 
     // Live feature switches from this plugin's settings form. Defaults are
     // all-on so the pre-settings behaviour is kept until the form loads.
-    let featureState = { enableTray: true, enableCtrlExplorer: true, enableSessionPrompt: true };
+    let featureState = { enableTray: true, enableProjectTint: true, enableCtrlExplorer: true, enableSessionPrompt: true };
+    // Attribute-toggle CSS keeps the tint live without observing React's DOM.
+    const PROJECT_TINT_ATTR = 'data-better-experience-project-tint';
+    const PROJECT_TINT_STYLE_ID = 'dsh-better-experience-project-tint-styles';
+    const PROJECT_TINT_CSS = `
+      html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"] {
+        --be-project-tint: var(--dsw-alias-state-business-primary, #4176e6);
+        background-color: color-mix(in srgb, var(--be-project-tint) 16%, transparent);
+        box-shadow: inset 3px 0 0 var(--be-project-tint), inset 0 0 0 1px color-mix(in srgb, var(--be-project-tint) 32%, transparent);
+        font-weight: 600;
+      }
+      html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"] > span:first-child,
+      html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"] > span:nth-child(2) {
+        color: var(--be-project-tint);
+      }
+      @media (hover: hover) {
+        html[${PROJECT_TINT_ATTR}] [data-sidebar-list-area] [data-row-key^="workspace:"]:hover {
+          background-color: color-mix(in srgb, var(--be-project-tint) 26%, transparent);
+        }
+      }
+    `;
     const featureListeners = new Set();
+    function applyProjectTint() {
+      const root = typeof document !== 'undefined' ? document.documentElement : null;
+      if (!root) return;
+      if (featureState.enableProjectTint) root.setAttribute(PROJECT_TINT_ATTR, '');
+      else root.removeAttribute(PROJECT_TINT_ATTR);
+    }
     function updateFeatureState(next) {
       if (next.enableTray === featureState.enableTray
+        && next.enableProjectTint === featureState.enableProjectTint
         && next.enableCtrlExplorer === featureState.enableCtrlExplorer
         && next.enableSessionPrompt === featureState.enableSessionPrompt) return;
       featureState = next;
@@ -678,6 +705,7 @@ window.__ModuleLoader__.load({
               } catch { value = {}; }
               updateFeatureState({
                 enableTray: typeof value.enableTray === 'boolean' ? value.enableTray : true,
+                enableProjectTint: typeof value.enableProjectTint === 'boolean' ? value.enableProjectTint : true,
                 enableCtrlExplorer: typeof value.enableCtrlExplorer === 'boolean' ? value.enableCtrlExplorer : true,
                 enableSessionPrompt: typeof value.enableSessionPrompt === 'boolean' ? value.enableSessionPrompt : true,
               });
@@ -687,7 +715,7 @@ window.__ModuleLoader__.load({
             project();
             return () => {
               try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* ignore */ }
-              updateFeatureState({ enableTray: true, enableCtrlExplorer: true, enableSessionPrompt: true });
+              updateFeatureState({ enableTray: true, enableProjectTint: true, enableCtrlExplorer: true, enableSessionPrompt: true });
             };
           } catch {
             return undefined;
@@ -706,7 +734,7 @@ window.__ModuleLoader__.load({
             if (pending && typeof pending.catch === 'function') pending.catch(() => {});
           } catch { /* ignore */ }
           featureSettingsFiber = null;
-          updateFeatureState({ enableTray: true, enableCtrlExplorer: true, enableSessionPrompt: true });
+          updateFeatureState({ enableTray: true, enableProjectTint: true, enableCtrlExplorer: true, enableSessionPrompt: true });
         });
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
@@ -723,6 +751,22 @@ window.__ModuleLoader__.load({
         promptStyle.textContent = PROMPT_CSS;
         document.head.appendChild(promptStyle);
         ctx.effect(() => () => promptStyle.remove());
+
+        // Tint project (workspace) rows so they read as group headers rather
+        // than session rows. The switch flips a root attribute live.
+        const staleProjectTintStyle = document.getElementById(PROJECT_TINT_STYLE_ID);
+        if (staleProjectTintStyle) staleProjectTintStyle.remove();
+        const projectTintStyle = document.createElement('style');
+        projectTintStyle.id = PROJECT_TINT_STYLE_ID;
+        projectTintStyle.textContent = PROJECT_TINT_CSS;
+        document.head.appendChild(projectTintStyle);
+        featureListeners.add(applyProjectTint);
+        applyProjectTint();
+        ctx.effect(() => () => {
+          featureListeners.delete(applyProjectTint);
+          projectTintStyle.remove();
+          if (document.documentElement) document.documentElement.removeAttribute(PROJECT_TINT_ATTR);
+        });
         ctx.slots.inject('conversation.input.right', () => ctx.slots.register(
           { name: 'conversation.input.right', id: 'better-experience-session-prompt', order: 4, label: () => '当前会话提示词' },
           SessionPrompt,

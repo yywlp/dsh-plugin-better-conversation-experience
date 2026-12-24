@@ -22,7 +22,7 @@
  * client.controllers.js: 213758fb6377729e65a1d4a2d1039e6eb0daf04b409a88b0e2154b9a68f456dd
  * client.geometry.js: 61cdc589ebdced5e5e64ae119593771921e17c719499fd518ce381179b7f27d7
  * client.messages.js: 5f090a74b6e8bf1ca24120dd42f6ec87ca02ba857e0e0c7f939b2e102b89c268
- * client.settings.js: 5e4088a8562ccc82c34f99c9a22b4e9618a863da945699574d481c01cea03a85
+ * client.settings.js: a7126fc3ff60ce1c65cc1e43a4dc71e72d4a9ac887b3c852f2f42d033f79bd47
  * client.views.js: 7967c9fd0139dfea4d2e31419b28c86333f9e5fcad0930871f51ade4c29e44dd
  */
 window.__ModuleLoader__.load({
@@ -153,7 +153,7 @@ window.__ModuleLoader__.load({
 
 		// Settings are projected from the official form scope; defaults preserve
 		// the pre-settings behaviour while the scope is loading or unavailable.
-		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, enableChime: true, enableTray: true, enableBadge: true, enableCtrlExplorer: true, enableSessionPrompt: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
+		const DEFAULTS = { askContextMode: "recent", tempContextMode: "none", askModelMode: "default", tempModelMode: "default", askProvider: "", askModel: "", tempProvider: "", tempModel: "", showAskChip: true, enableSlash: true, showTempEntry: true, showGlobalTempEntry: true, enableChime: true, enableTray: true, enableProjectTint: true, enableBadge: true, enableCtrlExplorer: true, enableSessionPrompt: true, askPresentation: "sidebar", chipPresentation: "sidebar", slashPresentation: "sidebar", headerPresentation: "sidebar", tempWindowPinned: false, tempRememberPosition: true };
 		const prefs = createStore(DEFAULTS);
 		const catalog = createStore({ status: "loading", providers: [], error: "" });
 		let settingsScope = null, modelsTask = null;

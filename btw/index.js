@@ -53,11 +53,12 @@ export const Config = z.object({
 	enableSlash: z.boolean().default(true).volatile(),
 	showTempEntry: z.boolean().default(true).volatile(),
 	showGlobalTempEntry: z.boolean().default(true).volatile(),
-	// Base Better Experience feature switches (chime, sidebar completed-conversation pinning, taskbar
-	// badge, Ctrl+Click Explorer, per-session prompt editor). All default on; the settings card edits
+	// Base Better Experience feature switches (chime, sidebar completed-conversation pinning, project-row
+	// tint, taskbar badge, Ctrl+Click Explorer, per-session prompt editor). All default on; the settings card edits
 	// them live via the same form scope as the btw entries above.
 	enableChime: z.boolean().default(true).volatile(),
 	enableTray: z.boolean().default(true).volatile(),
+	enableProjectTint: z.boolean().default(true).volatile(),
 	enableBadge: z.boolean().default(true).volatile(),
 	enableCtrlExplorer: z.boolean().default(true).volatile(),
 	enableSessionPrompt: z.boolean().default(true).volatile(),
