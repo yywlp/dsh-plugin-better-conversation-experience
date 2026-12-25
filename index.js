@@ -13,6 +13,7 @@
  * No dependencies, no build step; `client.js` supplies the sidebar tray.
  */
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -92,102 +93,83 @@ function ring(logger) {
   child.unref();
 }
 
-// --- taskbar overlay icon -------------------------------------------------
+// --- taskbar overlay badge (Electron main-process bridge) ----------------
+//
+// ITaskbarList3::SetOverlayIcon only renders when the window handle belongs
+// to the calling process. This backend runs in the plugin host, not Electron's
+// main process, so it publishes a small ephemeral heartbeat tagged with a
+// random per-host token. dsh-taskbar-badge.mjs in the desktop main process applies the badge via
+// BrowserWindow.setOverlayIcon. No PowerShell is spawned for badge updates.
 
-// ITaskbarList3.SetOverlayIcon is the only way to put a count on the taskbar
-// button; the Electron shell exposes no API for it, so a one-shot Windows
-// PowerShell paints the icon and hands the HICON to the shell. The shell keeps
-// the icon after the process exits, which is what lets this run per change.
-const OVERLAY_CS = [
-  'using System;',
-  'using System.Runtime.InteropServices;',
-  '',
-  'public static class DshTaskbarOverlay',
-  '{',
-  '    [ComImport, Guid("56FDF344-FD6D-11D0-958A-006097C9A090")]',
-  '    private class TaskbarList { }',
-  '',
-  '    [ComImport, Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
-  '    private interface ITaskbarList3',
-  '    {',
-  '        [PreserveSig] int HrInit();',
-  '        [PreserveSig] int AddTab(IntPtr hwnd);',
-  '        [PreserveSig] int DeleteTab(IntPtr hwnd);',
-  '        [PreserveSig] int ActivateTab(IntPtr hwnd);',
-  '        [PreserveSig] int SetActiveAlt(IntPtr hwnd);',
-  '        [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);',
-  '        [PreserveSig] int SetProgressValue(IntPtr hwnd, ulong ullCompleted, ulong ullTotal);',
-  '        [PreserveSig] int SetProgressState(IntPtr hwnd, int tbpFlags);',
-  '        [PreserveSig] int RegisterTab(IntPtr hwndTab, IntPtr hwndMDI);',
-  '        [PreserveSig] int UnregisterTab(IntPtr hwndTab);',
-  '        [PreserveSig] int SetTabOrder(IntPtr hwndTab, IntPtr hwndInsertBefore);',
-  '        [PreserveSig] int SetTabActive(IntPtr hwndTab, IntPtr hwndMDI, uint dwReserved);',
-  '        [PreserveSig] int ThumbBarAddButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);',
-  '        [PreserveSig] int ThumbBarUpdateButtons(IntPtr hwnd, uint cButtons, IntPtr pButtons);',
-  '        [PreserveSig] int ThumbBarSetImageList(IntPtr hwnd, IntPtr himl);',
-  '        [PreserveSig] int SetOverlayIcon(IntPtr hwnd, IntPtr hIcon, [MarshalAs(UnmanagedType.LPWStr)] string pszDescription);',
-  '        [PreserveSig] int SetThumbnailTooltip(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string pszTip);',
-  '        [PreserveSig] int SetThumbnailClip(IntPtr hwnd, IntPtr prcClip);',
-  '    }',
-  '',
-  '    private static ITaskbarList3 list;',
-  '',
-  '    public static int SetOverlay(IntPtr hwnd, IntPtr hicon, string description)',
-  '    {',
-  '        if (list == null)',
-  '        {',
-  '            list = (ITaskbarList3)new TaskbarList();',
-  '            list.HrInit();',
-  '        }',
-  '        return list.SetOverlayIcon(hwnd, hicon, description);',
-  '    }',
-  '}',
-].join('\n');
+const TASKBAR_STATE_FILE = path.join(os.tmpdir(), 'dsh-better-experience-taskbar.json');
+const TASKBAR_BRIDGE_VERSION = 1;
+const TASKBAR_HEARTBEAT_MS = 850;
 
-/** PowerShell that paints a red count badge (count > 0) or clears it (count 0). */
-function taskbarScript(count, description) {
-  const lines = [
-    `$count = ${count}`,
-    `$log = '${LOG_FILE}'`,
-    'Add-Type -AssemblyName System.Drawing',
-    "$cs = @'\n" + OVERLAY_CS + "\n'@",
-    'Add-Type -TypeDefinition $cs',
-    'try {',
-    "  $proc = Get-Process | Where-Object { $_.ProcessName -like 'DeepSeek Harness*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1",
-    '  if (-not $proc) { throw "no DeepSeek Harness window" }',
-    '  $hwnd = $proc.MainWindowHandle',
-  ];
-  if (count <= 0) {
-    lines.push('  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, [IntPtr]::Zero, "")');
-  } else {
-    lines.push(
-      '  $bmp = New-Object System.Drawing.Bitmap 32, 32',
-      '  $g = [System.Drawing.Graphics]::FromImage($bmp)',
-      '  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias',
-      '  $g.Clear([System.Drawing.Color]::Transparent)',
-      '  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 209, 52, 52))',
-      '  $g.FillEllipse($brush, 0, 0, 31, 31)',
-      "  $text = if ($count -gt 9) { '9+' } else { [string]$count }",
-      '  $size = if ($text.Length -ge 2) { 15 } else { 20 }',
-      "  $font = New-Object System.Drawing.Font('Segoe UI', [single]$size, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)",
-      '  $sf = New-Object System.Drawing.StringFormat',
-      '  $sf.Alignment = [System.Drawing.StringAlignment]::Center',
-      '  $sf.LineAlignment = [System.Drawing.StringAlignment]::Center',
-      '  $rect = New-Object System.Drawing.RectangleF(0, 0, 32, 32)',
-      '  $g.DrawString($text, $font, [System.Drawing.Brushes]::White, $rect, $sf)',
-      '  $g.Dispose()',
-      '  $hicon = $bmp.GetHicon()',
-      '  $bmp.Dispose()',
-      '  $hr = [DshTaskbarOverlay]::SetOverlay($hwnd, $hicon, "' + description + '")',
-    );
-  }
-  lines.push(
-    `  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar count={1} hr={2} desc={3}" -f (Get-Date -Format o), $count, $hr, '${description}')`,
-    '} catch {',
-    '  Add-Content -LiteralPath $log -Value ("{0} ps: taskbar ERROR {1}" -f (Get-Date -Format o), $_.Exception.Message)',
-    '}',
-  );
-  return lines.join('\n');
+export function createBadgePublisher(stateFile = TASKBAR_STATE_FILE, logFile = LOG_FILE) {
+  const token = randomUUID();
+  const writeLog = (message) => {
+    if (logFile === null) return;
+    try { fs.appendFileSync(logFile, `${new Date().toISOString()} taskbar bridge ${message}\n`, 'utf8'); } catch { /* diagnostics only */ }
+  };
+  let lastKey = '0|';
+  let lastWrite = 0;
+  let lastError = '';
+  return {
+    /** Publish a count/description; active badges also serve as a heartbeat. */
+    publish(count, description = '', force = false) {
+      const normalized = Number.isFinite(count) ? Math.max(0, Math.min(999, Math.trunc(count))) : 0;
+      const desc = normalized > 0
+        ? String(description ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120)
+        : '';
+      const key = `${normalized}|${desc}`;
+      const now = Date.now();
+      if (!force) {
+        if (normalized <= 0 && lastKey === '0|') return true;
+        if (normalized > 0 && key === lastKey && now - lastWrite < TASKBAR_HEARTBEAT_MS) return true;
+      }
+      const payload = JSON.stringify({
+        version: TASKBAR_BRIDGE_VERSION,
+        pid: process.pid,
+        token,
+        updatedAt: now,
+        count: normalized,
+        description: desc,
+      });
+      const temporary = `${stateFile}.${process.pid}.tmp`;
+      try {
+        fs.writeFileSync(temporary, payload, { encoding: 'utf8', mode: 0o600 });
+        try {
+          fs.renameSync(temporary, stateFile);
+        } catch {
+          // A reader may briefly hold the destination open on Windows.
+          try { fs.unlinkSync(temporary); } catch { /* ignore */ }
+          fs.writeFileSync(stateFile, payload, 'utf8');
+        }
+        if (key !== lastKey) writeLog(`count=${normalized} description=${desc}`);
+        lastKey = key;
+        lastWrite = now;
+        lastError = '';
+        return true;
+      } catch (error) {
+        const message = String(error?.message ?? error);
+        if (message !== lastError) writeLog(`publish failed: ${message}`);
+        lastError = message;
+        return false;
+      }
+    },
+    /** Remove only this publisher's heartbeat; never delete a newer host's file. */
+    dispose() {
+      try {
+        // Check ownership before publishing the clear: a restarted host may
+        // already own the state file while the old host is shutting down.
+        const current = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        if (current?.token !== token) return;
+        this.publish(0, '', true);
+        const latest = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        if (latest?.token === token) fs.unlinkSync(stateFile);
+      } catch { /* already absent, unreadable, or replaced by another host */ }
+    },
+  };
 }
 
 export function apply(ctx, config) {
@@ -230,11 +212,11 @@ export function apply(ctx, config) {
     if (set.size === 0) waiting.delete(sessionId);
   };
 
-  // Last count handed to the shell, and the count the plugin wants shown.
-  let badgeShown = -1;
-  let badgeWanted = -1;
+  // Desired badge state. The Electron main process owns the actual overlay
+  // icon; our publisher only mirrors this state as a heartbeat file.
+  const badgePublisher = IS_WINDOWS ? createBadgePublisher() : null;
+  let badgeWanted = 0;
   let badgeDescription = '';
-  let badgeBusy = false;
 
   const sessionStatus = () => {
     try {
@@ -321,57 +303,26 @@ export function apply(ctx, config) {
     return ids.size;
   };
 
-  const pumpTaskbar = () => {
-    if (!IS_WINDOWS) return;
-    if (badgeBusy) return;
-    if (badgeWanted === badgeShown) return;
-    const count = badgeWanted;
-    badgeBusy = true;
-    let child;
-    try {
-      const encoded = Buffer.from(taskbarScript(count, badgeDescription), 'utf16le').toString('base64');
-      child = spawn(
-        PS_EXE,
-        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-        { windowsHide: true, stdio: 'ignore' },
-      );
-    } catch (error) {
-      badgeBusy = false;
-      badgeShown = count;
-      log(`taskbar spawn failed: ${error?.message ?? error}`);
-      return;
-    }
-    child.on('error', (error) => log(`taskbar error: ${error?.message ?? error}`));
-    child.on('exit', (code) => {
-      badgeBusy = false;
-      badgeShown = count;
-      log(`taskbar exit code=${code ?? 'null'} count=${count}`);
-      pumpTaskbar();
-    });
-    child.unref();
-  };
-
   const syncTaskbar = () => {
     if (!IS_WINDOWS) return;
     // 定时器里未捕获的异常会直接打挂宿主进程，这里兜住。
     try {
       if (!featureEnabled('enableBadge')) {
-        // Disabled: clear any overlay already painted, then keep it cleared.
         badgeWanted = 0;
         badgeDescription = '';
-        pumpTaskbar();
-        return;
+      } else {
+        const waitingCount = waiting.size;
+        const total = countAttention();
+        badgeWanted = total;
+        badgeDescription =
+          waitingCount > 0 ? `需要你回答 ${waitingCount} 个对话` : `未读完成 ${total} 个对话`;
       }
-      const waitingCount = waiting.size;
-      const total = countAttention();
-      badgeWanted = total;
-      badgeDescription =
-        waitingCount > 0 ? `需要你回答 ${waitingCount} 个对话` : `未读完成 ${total} 个对话`;
+      // A zero is published once to clear an active badge. While active, each
+      // call also refreshes updatedAt for the main-process stale-state guard.
+      badgePublisher.publish(badgeWanted, badgeDescription);
     } catch (error) {
       log(`taskbar count failed: ${error?.message ?? error}`);
-      return;
     }
-    pumpTaskbar();
   };
 
   ctx.effect(() => {
@@ -383,7 +334,7 @@ export function apply(ctx, config) {
       clearInterval(timer);
       clearInterval(corpusTimer);
       badgeWanted = 0;
-      pumpTaskbar();
+      badgePublisher?.dispose();
     };
   }, 'better-experience: taskbar badge');
 

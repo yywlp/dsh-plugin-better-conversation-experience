@@ -1,0 +1,18 @@
+--- a/lib/main.js
++++ b/lib/main.js
+@@ -18,6 +18,7 @@
+ import { GenericProvider } from "electron-updater/out/providers/GenericProvider.js";
+ import WebSocket from "ws";
+ import { REMOTE_STREAM_MUX_PATH, parseRemoteStreamServerMessage } from "@deepseek-ai/dsh-api-gateway/stream-protocol";
++import { attachTaskbarBadge } from "./dsh-taskbar-badge.mjs";
+ //#region \0rolldown/runtime.js
+ var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod), cb = null), mod.exports);
+ var __require = /* @__PURE__ */ createRequire(import.meta.url);
+@@ -27214,6 +27215,7 @@
+ 	const createMainWindow = () => {
+ 		const window = createWindow(appPreload, false, true);
+ 		mainWindow = window;
++		attachTaskbarBadge(window, nativeImage);
+ 		browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name));
+ 		shortcuts.attach(window);
+ 		window.on("focus", automaticCheck);
